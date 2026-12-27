@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 600">
+  <defs>
+    <linearGradient id="g2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0d1b2a"/>
+      <stop offset="60%" stop-color="#1b3a5c"/>
+      <stop offset="100%" stop-color="#d9384a"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="600" fill="url(#g2)"/>
+  <polygon points="200,120 310,300 90,300" fill="none" stroke="#e5a93c" stroke-width="5" opacity="0.75"/>
+  <circle cx="200" cy="240" r="36" fill="#d9384a" opacity="0.8"/>
+  <text x="200" y="430" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="26" font-weight="700">ปฏิบัติการข้ามขอบฟ้า</text>
+  <text x="200" y="465" text-anchor="middle" fill="#ffd6dc" font-family="sans-serif" font-size="16" letter-spacing="2">HORIZON PROTOCOL</text>
+  <text x="200" y="545" text-anchor="middle" fill="#ffffff" opacity="0.7" font-family="sans-serif" font-size="13">SIAMFILM ACTION</text>
+</svg>

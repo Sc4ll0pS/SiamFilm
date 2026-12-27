@@ -1,0 +1,89 @@
+/* SiamFilm - Clean Cinema Theme */
+:root {
+  --sf-bg: #0f1117;
+  --sf-surface: #181c26;
+  --sf-surface-2: #212736;
+  --sf-border: #2c3347;
+  --sf-gold: #e5a93c;
+  --sf-gold-hover: #f2bc57;
+  --sf-red: #d9384a;
+  --sf-text: #f3f4f6;
+  --sf-muted: #9ca3af;
+}
+
+body {
+  font-family: 'Prompt', system-ui, -apple-system, sans-serif;
+  background-color: var(--sf-bg);
+  color: var(--sf-text);
+}
+
+.sf-navbar {
+  background-color: rgba(15, 17, 23, 0.95);
+  border-bottom: 1px solid var(--sf-border);
+  backdrop-filter: blur(8px);
+}
+
+.sf-logo-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, var(--sf-gold), #c67d1b);
+  color: #111;
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.sf-brand-text {
+  letter-spacing: 0.5px;
+  color: #fff;
+}
+
+.sf-card {
+  background-color: var(--sf-surface);
+  border: 1px solid var(--sf-border);
+  border-radius: 14px;
+}
+
+.sf-hero {
+  background: radial-gradient(circle at top right, rgba(229, 169, 60, 0.16), transparent 55%),
+              linear-gradient(135deg, #181c26 0%, #12151f 100%);
+  border: 1px solid var(--sf-border);
+  border-radius: 16px;
+}
+
+.btn-sf-gold {
+  background-color: var(--sf-gold);
+  border-color: var(--sf-gold);
+  color: #111;
+  font-weight: 600;
+}
+
+.btn-sf-gold:hover,
+.btn-sf-gold:focus {
+  background-color: var(--sf-gold-hover);
+  border-color: var(--sf-gold-hover);
+  color: #111;
+}
+
+.sf-footer {
+  background-color: #0b0d12;
+  border-top: 1px solid var(--sf-border);
+}
+
+.form-control,
+.form-select {
+  background-color: var(--sf-surface-2);
+  border-color: var(--sf-border);
+  color: var(--sf-text);
+}
+
+.form-control:focus,
+.form-select:focus {
+  background-color: var(--sf-surface-2);
+  border-color: var(--sf-gold);
+  box-shadow: 0 0 0 0.2rem rgba(229, 169, 60, 0.2);
+  color: var(--sf-text);
+}
