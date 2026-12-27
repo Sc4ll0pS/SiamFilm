@@ -9,7 +9,7 @@ SiamFilm uses a **Modular Monolith + MVC** architecture with constructor Depende
 - [Architecture Documentation](docs/ARCHITECTURE.md)
 - [API Documentation](docs/API.md)
 - [Developer Guide](docs/DEVELOPMENT.md)
-- [Project Documents (Thai)](document/requirements_specification.md)
+- [Project Documents (Thai)](docs/requirements_specification.md)
 
 ## Project Structure
 ```text
@@ -22,8 +22,7 @@ views/layouts/      Shared header, footer, and error templates
 lang/               Bilingual dictionaries (th.php, en.php)
 public/             Web root (router.php front controller, .htaccess, assets/)
 database/           schema.sql, seed.sql, and non-destructive migrations (001–003)
-docs/               ARCHITECTURE.md, API.md, DEVELOPMENT.md
-document/           Course specification documents (charter, requirements, AC, DB design)
+docs/               ARCHITECTURE.md, API.md, DEVELOPMENT.md, and course specs (charter, requirements, AC, DB design)
 tests/              Automated regression & security test runner (run_regression.php)
 Dockerfile          Production PHP 8.2 + Apache container for Railway
 ```
