@@ -10,11 +10,16 @@ Auth::requireRole('admin');
 $movieError = null;
 $showtimeError = null;
 
-// Preserve form values on error
+// Edit mode state (GET ?edit_movie=ID or ?edit_showtime=ID)
+$editMovieId = filter_input(INPUT_GET, 'edit_movie', FILTER_VALIDATE_INT) ?: 0;
+$editShowtimeId = filter_input(INPUT_GET, 'edit_showtime', FILTER_VALIDATE_INT) ?: 0;
+
+// Default Movie form values
 $movieTitle = '';
 $durationMin = '120';
 $posterUrl = '';
 
+// Default Showtime form values (24-hour format)
 $selectedMovieId = '';
 $selectedHallId = '';
 $defaultTs = strtotime('+2 hours');
@@ -24,23 +29,79 @@ $startMinuteInput = date('i', $defaultTs);
 $priceStandard = '180';
 $priceVip = '280';
 
+// Pre-fill forms when opening in edit mode (GET)
+if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+    if ($editMovieId > 0) {
+        $editingMovie = AdminService::findMovie($editMovieId);
+        if ($editingMovie) {
+            $movieTitle = $editingMovie['title'];
+            $durationMin = (string) $editingMovie['duration_min'];
+            $posterUrl = (string) ($editingMovie['poster_url'] ?? '');
+        } else {
+            $editMovieId = 0;
+            Flash::set('warning', 'ไม่พบภาพยนตร์ที่ต้องการแก้ไข');
+        }
+    }
+
+    if ($editShowtimeId > 0) {
+        $editingShowtime = AdminService::findShowtime($editShowtimeId);
+        if ($editingShowtime) {
+            $selectedMovieId = (string) $editingShowtime['movie_id'];
+            $selectedHallId = (string) $editingShowtime['hall_id'];
+            $stTs = strtotime($editingShowtime['starts_at']);
+            if ($stTs !== false) {
+                $startDateInput = date('Y-m-d', $stTs);
+                $startHourInput = date('H', $stTs);
+                $startMinuteInput = date('i', $stTs);
+            }
+            $priceStandard = (string) (float) $editingShowtime['price_standard'];
+            $priceVip = (string) (float) $editingShowtime['price_vip'];
+        } else {
+            $editShowtimeId = 0;
+            Flash::set('warning', 'ไม่พบรอบฉายที่ต้องการแก้ไข');
+        }
+    }
+}
+
+// Handle POST actions (all protected by CSRF)
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     Csrf::requireValid();
     $action = (string) ($_POST['action'] ?? '');
 
-    if ($action === 'add_movie') {
+    if ($action === 'add_movie' || $action === 'update_movie') {
         $movieTitle = (string) ($_POST['title'] ?? '');
         $durationMin = (string) ($_POST['duration_min'] ?? '');
         $posterUrl = (string) ($_POST['poster_url'] ?? '');
 
-        $res = AdminService::addMovie($movieTitle, (int) $durationMin, $posterUrl);
+        if ($action === 'update_movie') {
+            $editMovieId = (int) ($_POST['movie_id'] ?? 0);
+            $res = AdminService::updateMovie($editMovieId, $movieTitle, (int) $durationMin, $posterUrl);
+            if ($res['ok']) {
+                Flash::set('success', 'แก้ไขข้อมูลภาพยนตร์ #' . $editMovieId . ' เรียบร้อยแล้ว');
+                redirect('admin/index.php');
+            }
+            http_response_code($res['http_code']);
+            $movieError = $res['error'];
+        } else {
+            $res = AdminService::addMovie($movieTitle, (int) $durationMin, $posterUrl);
+            if ($res['ok']) {
+                Flash::set('success', 'เพิ่มภาพยนตร์ "' . trim($movieTitle) . '" เรียบร้อยแล้ว');
+                redirect('admin/index.php');
+            }
+            http_response_code(400);
+            $movieError = $res['error'];
+        }
+    } elseif ($action === 'delete_movie') {
+        $targetId = (int) ($_POST['movie_id'] ?? 0);
+        $res = AdminService::deleteMovie($targetId);
         if ($res['ok']) {
-            Flash::set('success', 'เพิ่มภาพยนตร์ "' . trim($movieTitle) . '" เรียบร้อยแล้ว');
+            Flash::set('success', 'ลบภาพยนตร์ #' . $targetId . ' เรียบร้อยแล้ว');
             redirect('admin/index.php');
         }
-        http_response_code(400);
-        $movieError = $res['error'];
-    } elseif ($action === 'add_showtime') {
+        http_response_code($res['http_code']);
+        Flash::set('danger', $res['error'] ?? 'ไม่สามารถลบภาพยนตร์ได้');
+        redirect('admin/index.php');
+    } elseif ($action === 'add_showtime' || $action === 'update_showtime') {
         $selectedMovieId = (string) ($_POST['movie_id'] ?? '');
         $selectedHallId = (string) ($_POST['hall_id'] ?? '');
         $priceStandard = (string) ($_POST['price_standard'] ?? '');
@@ -61,19 +122,47 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $startsAtInput = "{$startDateInput} {$startHourInput}:{$startMinuteInput}:00";
         }
 
-        $res = AdminService::addShowtime(
-            (int) $selectedMovieId,
-            (int) $selectedHallId,
-            $startsAtInput,
-            (float) $priceStandard,
-            (float) $priceVip
-        );
+        if ($action === 'update_showtime') {
+            $editShowtimeId = (int) ($_POST['showtime_id'] ?? 0);
+            $res = AdminService::updateShowtime(
+                $editShowtimeId,
+                (int) $selectedMovieId,
+                (int) $selectedHallId,
+                $startsAtInput,
+                (float) $priceStandard,
+                (float) $priceVip
+            );
+            if ($res['ok']) {
+                Flash::set('success', 'แก้ไขรอบฉาย #' . $editShowtimeId . ' เรียบร้อยแล้ว');
+                redirect('admin/index.php');
+            }
+            http_response_code($res['http_code']);
+            $showtimeError = $res['error'];
+        } else {
+            $res = AdminService::addShowtime(
+                (int) $selectedMovieId,
+                (int) $selectedHallId,
+                $startsAtInput,
+                (float) $priceStandard,
+                (float) $priceVip
+            );
+            if ($res['ok']) {
+                Flash::set('success', 'เพิ่มรอบฉายใหม่เรียบร้อยแล้ว');
+                redirect('admin/index.php');
+            }
+            http_response_code($res['http_code']);
+            $showtimeError = $res['error'];
+        }
+    } elseif ($action === 'delete_showtime') {
+        $targetId = (int) ($_POST['showtime_id'] ?? 0);
+        $res = AdminService::deleteShowtime($targetId);
         if ($res['ok']) {
-            Flash::set('success', 'เพิ่มรอบฉายใหม่เรียบร้อยแล้ว');
+            Flash::set('success', 'ลบรอบฉาย #' . $targetId . ' เรียบร้อยแล้ว');
             redirect('admin/index.php');
         }
         http_response_code($res['http_code']);
-        $showtimeError = $res['error'];
+        Flash::set('danger', $res['error'] ?? 'ไม่สามารถลบรอบฉายได้');
+        redirect('admin/index.php');
     }
 }
 
@@ -97,10 +186,17 @@ require __DIR__ . '/../../views/header.php';
 </div>
 
 <div class="row g-4 mb-4">
-  <!-- Add Movie Form -->
-  <div class="col-lg-5">
-    <div class="sf-card p-4 h-100">
-      <h2 class="h5 fw-bold mb-3">เพิ่มภาพยนตร์ใหม่</h2>
+  <!-- Add / Edit Movie Form -->
+  <div class="col-lg-5" id="movieFormCard">
+    <div class="sf-card p-4 h-100 <?= $editMovieId > 0 ? 'border-warning' : '' ?>">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h5 fw-bold mb-0">
+          <?= $editMovieId > 0 ? 'แก้ไขภาพยนตร์ #' . $editMovieId : 'เพิ่มภาพยนตร์ใหม่' ?>
+        </h2>
+        <?php if ($editMovieId > 0): ?>
+          <a href="<?= e(base_url('admin/index.php')) ?>" class="btn btn-outline-secondary btn-sm">ยกเลิก</a>
+        <?php endif; ?>
+      </div>
 
       <?php if ($movieError !== null): ?>
         <div class="alert alert-danger py-2 small" role="alert"><?= e($movieError) ?></div>
@@ -108,7 +204,10 @@ require __DIR__ . '/../../views/header.php';
 
       <form method="post" action="<?= e(base_url('admin/index.php')) ?>">
         <?= Csrf::input() ?>
-        <input type="hidden" name="action" value="add_movie">
+        <input type="hidden" name="action" value="<?= $editMovieId > 0 ? 'update_movie' : 'add_movie' ?>">
+        <?php if ($editMovieId > 0): ?>
+          <input type="hidden" name="movie_id" value="<?= $editMovieId ?>">
+        <?php endif; ?>
 
         <div class="mb-3">
           <label for="movieTitle" class="form-label">ชื่อภาพยนตร์</label>
@@ -125,15 +224,24 @@ require __DIR__ . '/../../views/header.php';
           <input type="text" class="form-control" id="posterUrl" name="poster_url" value="<?= e($posterUrl) ?>" placeholder="https://... หรือเว้นว่างเพื่อใช้ภาพเริ่มต้น" maxlength="500">
         </div>
 
-        <button type="submit" class="btn btn-sf-gold w-100">บันทึกภาพยนตร์</button>
+        <button type="submit" class="btn btn-sf-gold w-100">
+          <?= $editMovieId > 0 ? 'บันทึกการแก้ไขภาพยนตร์' : 'บันทึกภาพยนตร์' ?>
+        </button>
       </form>
     </div>
   </div>
 
-  <!-- Add Showtime Form -->
-  <div class="col-lg-7">
-    <div class="sf-card p-4 h-100">
-      <h2 class="h5 fw-bold mb-1">เพิ่มรอบฉายใหม่</h2>
+  <!-- Add / Edit Showtime Form -->
+  <div class="col-lg-7" id="showtimeFormCard">
+    <div class="sf-card p-4 h-100 <?= $editShowtimeId > 0 ? 'border-warning' : '' ?>">
+      <div class="d-flex justify-content-between align-items-center mb-1">
+        <h2 class="h5 fw-bold mb-0">
+          <?= $editShowtimeId > 0 ? 'แก้ไขรอบฉาย #' . $editShowtimeId : 'เพิ่มรอบฉายใหม่' ?>
+        </h2>
+        <?php if ($editShowtimeId > 0): ?>
+          <a href="<?= e(base_url('admin/index.php')) ?>" class="btn btn-outline-secondary btn-sm">ยกเลิก</a>
+        <?php endif; ?>
+      </div>
       <p class="text-secondary small mb-3">ระบบคำนวณเวลาจบอัตโนมัติจากความยาวหนัง และตรวจสอบรอบฉายเวลาชนกันในโรงเดียวกัน</p>
 
       <?php if ($showtimeError !== null): ?>
@@ -142,7 +250,10 @@ require __DIR__ . '/../../views/header.php';
 
       <form method="post" action="<?= e(base_url('admin/index.php')) ?>">
         <?= Csrf::input() ?>
-        <input type="hidden" name="action" value="add_showtime">
+        <input type="hidden" name="action" value="<?= $editShowtimeId > 0 ? 'update_showtime' : 'add_showtime' ?>">
+        <?php if ($editShowtimeId > 0): ?>
+          <input type="hidden" name="showtime_id" value="<?= $editShowtimeId ?>">
+        <?php endif; ?>
 
         <div class="row g-3">
           <div class="col-md-6">
@@ -205,13 +316,79 @@ require __DIR__ . '/../../views/header.php';
           </div>
         </div>
 
-        <button type="submit" class="btn btn-sf-gold w-100 mt-4">บันทึกรอบฉาย</button>
+        <button type="submit" class="btn btn-sf-gold w-100 mt-4">
+          <?= $editShowtimeId > 0 ? 'บันทึกการแก้ไขรอบฉาย' : 'บันทึกรอบฉาย' ?>
+        </button>
       </form>
     </div>
   </div>
 </div>
 
-<!-- Existing Showtimes Table -->
+<!-- Movies Table -->
+<div class="sf-card p-4 mb-4">
+  <h2 class="h5 fw-bold mb-3">รายการภาพยนตร์ทั้งหมด (<?= count($movies) ?> เรื่อง)</h2>
+  <?php if (empty($movies)): ?>
+    <p class="text-secondary mb-0">ยังไม่มีภาพยนตร์ในระบบ</p>
+  <?php else: ?>
+    <div class="table-responsive">
+      <table class="table table-dark table-hover align-middle mb-0 small">
+        <thead>
+          <tr class="text-secondary">
+            <th>#</th>
+            <th>ภาพยนตร์</th>
+            <th>ความยาว</th>
+            <th>จำนวนรอบฉาย</th>
+            <th class="text-end">จัดการ</th>
+          </tr>
+        </thead>
+        <tbody>
+          <?php foreach ($movies as $m): ?>
+            <tr>
+              <td><?= (int) $m['id'] ?></td>
+              <td>
+                <div class="d-flex align-items-center gap-2">
+                  <img
+                    src="<?= e(poster_src($m['poster_url'])) ?>"
+                    alt=""
+                    width="32"
+                    height="48"
+                    class="rounded object-fit-cover"
+                  >
+                  <span class="fw-semibold"><?= e($m['title']) ?></span>
+                </div>
+              </td>
+              <td><?= (int) $m['duration_min'] ?> นาที</td>
+              <td><?= (int) $m['showtime_count'] ?> รอบ</td>
+              <td class="text-end text-nowrap">
+                <a
+                  href="<?= e(base_url('admin/index.php?edit_movie=' . (int) $m['id'] . '#movieFormCard')) ?>"
+                  class="btn btn-outline-warning btn-sm"
+                >แก้ไข</a>
+                <form
+                  method="post"
+                  action="<?= e(base_url('admin/index.php')) ?>"
+                  class="d-inline"
+                  onsubmit="return confirm('ยืนยันการลบภาพยนตร์เรื่องนี้?');"
+                >
+                  <?= Csrf::input() ?>
+                  <input type="hidden" name="action" value="delete_movie">
+                  <input type="hidden" name="movie_id" value="<?= (int) $m['id'] ?>">
+                  <button
+                    type="submit"
+                    class="btn btn-outline-danger btn-sm"
+                    <?= (int) $m['showtime_count'] > 0 ? 'title="ต้องลบรอบฉายของภาพยนตร์นี้ก่อน"' : '' ?>
+                  >ลบ</button>
+                </form>
+              </td>
+            </tr>
+          <?php endforeach; ?>
+        </tbody>
+      </table>
+    </div>
+  <?php endif; ?>
+</div>
+
+<!-- Showtimes Table -->
 <div class="sf-card p-4">
   <h2 class="h5 fw-bold mb-3">รายการรอบฉายล่าสุด</h2>
   <?php if (empty($showtimes)): ?>
@@ -228,6 +405,7 @@ require __DIR__ . '/../../views/header.php';
             <th class="text-end">Standard</th>
             <th class="text-end">VIP</th>
             <th>สถานะ</th>
+            <th class="text-end">จัดการ</th>
           </tr>
         </thead>
         <tbody>
@@ -248,6 +426,30 @@ require __DIR__ . '/../../views/header.php';
                 <?php else: ?>
                   <span class="badge text-bg-success">เปิดจอง</span>
                 <?php endif; ?>
+                <?php if ((int) $st['booking_count'] > 0): ?>
+                  <span class="badge bg-info text-dark ms-1"><?= (int) $st['booking_count'] ?> การจอง</span>
+                <?php endif; ?>
+              </td>
+              <td class="text-end text-nowrap">
+                <a
+                  href="<?= e(base_url('admin/index.php?edit_showtime=' . (int) $st['id'] . '#showtimeFormCard')) ?>"
+                  class="btn btn-outline-warning btn-sm"
+                >แก้ไข</a>
+                <form
+                  method="post"
+                  action="<?= e(base_url('admin/index.php')) ?>"
+                  class="d-inline"
+                  onsubmit="return confirm('ยืนยันการลบรอบฉายนี้?');"
+                >
+                  <?= Csrf::input() ?>
+                  <input type="hidden" name="action" value="delete_showtime">
+                  <input type="hidden" name="showtime_id" value="<?= (int) $st['id'] ?>">
+                  <button
+                    type="submit"
+                    class="btn btn-outline-danger btn-sm"
+                    <?= (int) $st['booking_count'] > 0 ? 'title="รอบนี้มีการจองแล้ว"' : '' ?>
+                  >ลบ</button>
+                </form>
               </td>
             </tr>
           <?php endforeach; ?>

@@ -3,7 +3,8 @@
 declare(strict_types=1);
 
 /**
- * Admin operations: add movies and add showtimes with hall overlap protection.
+ * Admin operations: add, edit, and delete movies and showtimes
+ * with transactional hall overlap protection.
  * Implements FR-10 (Must) and FR-11 (Should).
  */
 class AdminService
@@ -14,7 +15,37 @@ class AdminService
     public static function getAllMovies(): array
     {
         $pdo = Database::getConnection();
-        return $pdo->query('SELECT id, title, duration_min, poster_url FROM movies ORDER BY id DESC')->fetchAll();
+        return $pdo->query(
+            'SELECT m.id, m.title, m.duration_min, m.poster_url,
+                    COUNT(s.id) AS showtime_count
+             FROM movies m
+             LEFT JOIN showtimes s ON s.movie_id = m.id
+             GROUP BY m.id
+             ORDER BY m.id DESC'
+        )->fetchAll();
+    }
+
+    public static function findMovie(int $movieId): ?array
+    {
+        $pdo = Database::getConnection();
+        $stmt = $pdo->prepare('SELECT id, title, duration_min, poster_url FROM movies WHERE id = ? LIMIT 1');
+        $stmt->execute([$movieId]);
+        $row = $stmt->fetch();
+        return $row ?: null;
+    }
+
+    public static function findShowtime(int $showtimeId): ?array
+    {
+        $pdo = Database::getConnection();
+        $stmt = $pdo->prepare(
+            'SELECT id, movie_id, hall_id, starts_at, ends_at, price_standard, price_vip
+             FROM showtimes
+             WHERE id = ?
+             LIMIT 1'
+        );
+        $stmt->execute([$showtimeId]);
+        $row = $stmt->fetch();
+        return $row ?: null;
     }
 
     /**
@@ -37,7 +68,8 @@ class AdminService
                     s.price_standard, s.price_vip,
                     (s.starts_at <= NOW()) AS is_started,
                     m.title AS movie_title,
-                    h.name AS hall_name
+                    h.name AS hall_name,
+                    (SELECT COUNT(*) FROM bookings b WHERE b.showtime_id = s.id) AS booking_count
              FROM showtimes s
              JOIN movies m ON m.id = s.movie_id
              JOIN halls h ON h.id = s.hall_id
@@ -47,11 +79,11 @@ class AdminService
     }
 
     /**
-     * Add a new movie (FR-10).
+     * Validate movie fields.
      *
-     * @return array{ok: bool, movie_id?: int, error?: string}
+     * @return array{ok: bool, title?: string, duration_min?: int, poster_url?: string, error?: string}
      */
-    public static function addMovie(string $title, int $durationMin, string $posterUrl): array
+    private static function validateMovieInput(string $title, int $durationMin, string $posterUrl): array
     {
         $title = trim($title);
         $posterUrl = trim($posterUrl);
@@ -77,11 +109,93 @@ class AdminService
             $posterUrl = 'assets/img/poster-1.svg';
         }
 
+        return [
+            'ok'           => true,
+            'title'        => $title,
+            'duration_min' => $durationMin,
+            'poster_url'   => $posterUrl,
+        ];
+    }
+
+    /**
+     * Add a new movie (FR-10).
+     *
+     * @return array{ok: bool, movie_id?: int, error?: string}
+     */
+    public static function addMovie(string $title, int $durationMin, string $posterUrl): array
+    {
+        $v = self::validateMovieInput($title, $durationMin, $posterUrl);
+        if (!$v['ok']) {
+            return ['ok' => false, 'error' => $v['error']];
+        }
+
         $pdo = Database::getConnection();
         $stmt = $pdo->prepare('INSERT INTO movies (title, duration_min, poster_url) VALUES (?, ?, ?)');
-        $stmt->execute([$title, $durationMin, $posterUrl]);
+        $stmt->execute([$v['title'], $v['duration_min'], $v['poster_url']]);
 
         return ['ok' => true, 'movie_id' => (int) $pdo->lastInsertId()];
+    }
+
+    /**
+     * Update an existing movie.
+     *
+     * @return array{ok: bool, http_code: int, error?: string}
+     */
+    public static function updateMovie(int $movieId, string $title, int $durationMin, string $posterUrl): array
+    {
+        if ($movieId <= 0) {
+            return ['ok' => false, 'http_code' => 400, 'error' => 'รหัสภาพยนตร์ไม่ถูกต้อง'];
+        }
+
+        $v = self::validateMovieInput($title, $durationMin, $posterUrl);
+        if (!$v['ok']) {
+            return ['ok' => false, 'http_code' => 400, 'error' => $v['error']];
+        }
+
+        $pdo = Database::getConnection();
+        $check = $pdo->prepare('SELECT id FROM movies WHERE id = ? LIMIT 1');
+        $check->execute([$movieId]);
+        if (!$check->fetch()) {
+            return ['ok' => false, 'http_code' => 404, 'error' => 'ไม่พบภาพยนตร์ที่ต้องการแก้ไข'];
+        }
+
+        $stmt = $pdo->prepare('UPDATE movies SET title = ?, duration_min = ?, poster_url = ? WHERE id = ?');
+        $stmt->execute([$v['title'], $v['duration_min'], $v['poster_url'], $movieId]);
+
+        return ['ok' => true, 'http_code' => 200];
+    }
+
+    /**
+     * Delete a movie (blocked if it still has showtimes).
+     *
+     * @return array{ok: bool, http_code: int, error?: string}
+     */
+    public static function deleteMovie(int $movieId): array
+    {
+        if ($movieId <= 0) {
+            return ['ok' => false, 'http_code' => 400, 'error' => 'รหัสภาพยนตร์ไม่ถูกต้อง'];
+        }
+
+        $pdo = Database::getConnection();
+
+        $countStmt = $pdo->prepare('SELECT COUNT(*) FROM showtimes WHERE movie_id = ?');
+        $countStmt->execute([$movieId]);
+        if ((int) $countStmt->fetchColumn() > 0) {
+            return [
+                'ok'        => false,
+                'http_code' => 409,
+                'error'     => 'ไม่สามารถลบภาพยนตร์นี้ได้ เนื่องจากยังมีรอบฉายที่เชื่อมโยงอยู่ กรุณาลบรอบฉายของภาพยนตร์นี้ก่อน',
+            ];
+        }
+
+        $stmt = $pdo->prepare('DELETE FROM movies WHERE id = ?');
+        $stmt->execute([$movieId]);
+
+        if ($stmt->rowCount() === 0) {
+            return ['ok' => false, 'http_code' => 404, 'error' => 'ไม่พบภาพยนตร์ที่ต้องการลบ'];
+        }
+
+        return ['ok' => true, 'http_code' => 200];
     }
 
     /**
@@ -96,6 +210,41 @@ class AdminService
         float $priceStandard,
         float $priceVip
     ): array {
+        return self::saveShowtime(null, $movieId, $hallId, $startsAtInput, $priceStandard, $priceVip);
+    }
+
+    /**
+     * Update an existing showtime with transactional hall lock & overlap check.
+     *
+     * @return array{ok: bool, http_code: int, showtime_id?: int, error?: string}
+     */
+    public static function updateShowtime(
+        int $showtimeId,
+        int $movieId,
+        int $hallId,
+        string $startsAtInput,
+        float $priceStandard,
+        float $priceVip
+    ): array {
+        if ($showtimeId <= 0) {
+            return ['ok' => false, 'http_code' => 400, 'error' => 'รหัสรอบฉายไม่ถูกต้อง'];
+        }
+        return self::saveShowtime($showtimeId, $movieId, $hallId, $startsAtInput, $priceStandard, $priceVip);
+    }
+
+    /**
+     * Shared transactional insert/update logic for showtimes with hall row lock & overlap check.
+     *
+     * @return array{ok: bool, http_code: int, showtime_id?: int, error?: string}
+     */
+    private static function saveShowtime(
+        ?int $showtimeId,
+        int $movieId,
+        int $hallId,
+        string $startsAtInput,
+        float $priceStandard,
+        float $priceVip
+    ): array {
         if ($movieId <= 0 || $hallId <= 0) {
             return ['ok' => false, 'http_code' => 400, 'error' => 'กรุณาเลือกภาพยนตร์และโรงภาพยนตร์'];
         }
@@ -104,7 +253,6 @@ class AdminService
             return ['ok' => false, 'http_code' => 400, 'error' => 'กรุณาระบุราคาที่นั่ง Standard และ VIP ให้ถูกต้อง'];
         }
 
-        // Parse HTML5 datetime-local ("YYYY-MM-DDTHH:MM") or "YYYY-MM-DD HH:MM:SS"
         $normalized = str_replace('T', ' ', trim($startsAtInput));
         if (strlen($normalized) === 16) {
             $normalized .= ':00';
@@ -119,7 +267,7 @@ class AdminService
         $pdo->beginTransaction();
 
         try {
-            // Lock the hall row inside the transaction to prevent concurrent overlap races (FR-11)
+            // Lock target hall row inside the transaction to prevent overlap races (FR-11)
             $hallStmt = $pdo->prepare('SELECT id, name FROM halls WHERE id = ? FOR UPDATE');
             $hallStmt->execute([$hallId]);
             $hall = $hallStmt->fetch();
@@ -127,6 +275,31 @@ class AdminService
             if (!$hall) {
                 $pdo->rollBack();
                 return ['ok' => false, 'http_code' => 404, 'error' => 'ไม่พบโรงภาพยนตร์ที่เลือก'];
+            }
+
+            // If editing, verify existing showtime and prevent changing hall when bookings exist
+            if ($showtimeId !== null) {
+                $curStmt = $pdo->prepare('SELECT id, hall_id FROM showtimes WHERE id = ? LIMIT 1');
+                $curStmt->execute([$showtimeId]);
+                $current = $curStmt->fetch();
+
+                if (!$current) {
+                    $pdo->rollBack();
+                    return ['ok' => false, 'http_code' => 404, 'error' => 'ไม่พบรอบฉายที่ต้องการแก้ไข'];
+                }
+
+                if ((int) $current['hall_id'] !== $hallId) {
+                    $bkStmt = $pdo->prepare('SELECT COUNT(*) FROM bookings WHERE showtime_id = ?');
+                    $bkStmt->execute([$showtimeId]);
+                    if ((int) $bkStmt->fetchColumn() > 0) {
+                        $pdo->rollBack();
+                        return [
+                            'ok'        => false,
+                            'http_code' => 409,
+                            'error'     => 'ไม่สามารถเปลี่ยนโรงภาพยนตร์ของรอบที่มีการจองแล้วได้',
+                        ];
+                    }
+                }
             }
 
             $movieStmt = $pdo->prepare('SELECT id, title, duration_min FROM movies WHERE id = ? LIMIT 1');
@@ -143,18 +316,32 @@ class AdminService
             $newEnd = $endDt->format('Y-m-d H:i:s');
 
             // Overlap check: starts_at < :new_end AND ends_at > :new_start (FR-11 / AC-19)
-            $overlapStmt = $pdo->prepare(
-                'SELECT s.id, s.starts_at, s.ends_at, m.title AS movie_title
-                 FROM showtimes s
-                 JOIN movies m ON m.id = s.movie_id
-                 WHERE s.hall_id = ?
-                   AND s.starts_at < ?
-                   AND s.ends_at > ?
-                 LIMIT 1'
-            );
-            $overlapStmt->execute([$hallId, $newEnd, $newStart]);
-            $conflict = $overlapStmt->fetch();
+            if ($showtimeId !== null) {
+                $overlapStmt = $pdo->prepare(
+                    'SELECT s.id, s.starts_at, s.ends_at, m.title AS movie_title
+                     FROM showtimes s
+                     JOIN movies m ON m.id = s.movie_id
+                     WHERE s.hall_id = ?
+                       AND s.id <> ?
+                       AND s.starts_at < ?
+                       AND s.ends_at > ?
+                     LIMIT 1'
+                );
+                $overlapStmt->execute([$hallId, $showtimeId, $newEnd, $newStart]);
+            } else {
+                $overlapStmt = $pdo->prepare(
+                    'SELECT s.id, s.starts_at, s.ends_at, m.title AS movie_title
+                     FROM showtimes s
+                     JOIN movies m ON m.id = s.movie_id
+                     WHERE s.hall_id = ?
+                       AND s.starts_at < ?
+                       AND s.ends_at > ?
+                     LIMIT 1'
+                );
+                $overlapStmt->execute([$hallId, $newEnd, $newStart]);
+            }
 
+            $conflict = $overlapStmt->fetch();
             if ($conflict) {
                 $pdo->rollBack();
                 $conflictDate = format_thai_date($conflict['starts_at']);
@@ -166,19 +353,31 @@ class AdminService
                 ];
             }
 
-            $insert = $pdo->prepare(
-                'INSERT INTO showtimes (movie_id, hall_id, starts_at, ends_at, price_standard, price_vip)
-                 VALUES (?, ?, ?, ?, ?, ?)'
-            );
-            $insert->execute([$movieId, $hallId, $newStart, $newEnd, $priceStandard, $priceVip]);
-            $showtimeId = (int) $pdo->lastInsertId();
+            if ($showtimeId !== null) {
+                $update = $pdo->prepare(
+                    'UPDATE showtimes
+                     SET movie_id = ?, hall_id = ?, starts_at = ?, ends_at = ?, price_standard = ?, price_vip = ?
+                     WHERE id = ?'
+                );
+                $update->execute([$movieId, $hallId, $newStart, $newEnd, $priceStandard, $priceVip, $showtimeId]);
+                $savedId = $showtimeId;
+                $httpCode = 200;
+            } else {
+                $insert = $pdo->prepare(
+                    'INSERT INTO showtimes (movie_id, hall_id, starts_at, ends_at, price_standard, price_vip)
+                     VALUES (?, ?, ?, ?, ?, ?)'
+                );
+                $insert->execute([$movieId, $hallId, $newStart, $newEnd, $priceStandard, $priceVip]);
+                $savedId = (int) $pdo->lastInsertId();
+                $httpCode = 201;
+            }
 
             $pdo->commit();
 
             return [
                 'ok'          => true,
-                'http_code'   => 201,
-                'showtime_id' => $showtimeId,
+                'http_code'   => $httpCode,
+                'showtime_id' => $savedId,
             ];
         } catch (Throwable $e) {
             if ($pdo->inTransaction()) {
@@ -186,5 +385,38 @@ class AdminService
             }
             throw $e;
         }
+    }
+
+    /**
+     * Delete a showtime (blocked if it has any bookings).
+     *
+     * @return array{ok: bool, http_code: int, error?: string}
+     */
+    public static function deleteShowtime(int $showtimeId): array
+    {
+        if ($showtimeId <= 0) {
+            return ['ok' => false, 'http_code' => 400, 'error' => 'รหัสรอบฉายไม่ถูกต้อง'];
+        }
+
+        $pdo = Database::getConnection();
+
+        $bkStmt = $pdo->prepare('SELECT COUNT(*) FROM bookings WHERE showtime_id = ?');
+        $bkStmt->execute([$showtimeId]);
+        if ((int) $bkStmt->fetchColumn() > 0) {
+            return [
+                'ok'        => false,
+                'http_code' => 409,
+                'error'     => 'ไม่สามารถลบรอบฉายนี้ได้ เนื่องจากมีประวัติการจองตั๋วแล้ว',
+            ];
+        }
+
+        $stmt = $pdo->prepare('DELETE FROM showtimes WHERE id = ?');
+        $stmt->execute([$showtimeId]);
+
+        if ($stmt->rowCount() === 0) {
+            return ['ok' => false, 'http_code' => 404, 'error' => 'ไม่พบรอบฉายที่ต้องการลบ'];
+        }
+
+        return ['ok' => true, 'http_code' => 200];
     }
 }
