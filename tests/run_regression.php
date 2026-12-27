@@ -184,7 +184,7 @@ try {
     $rAddIU = $admin->req('POST', '/en/admin', [
         'csrf_token' => $admCsrf, 'action' => 'add_showtime',
         'movie_id' => $cleanupMovieId, 'hall_id' => 5,
-        'start_date' => '2026-12-30', 'start_hour' => '13', 'start_minute' => '00',
+        'start_date' => '2029-06-15', 'start_hour' => '13', 'start_minute' => '00',
         'price_standard' => 250, 'price_vip' => 380, 'price_sofa' => 900,
     ]);
     $stIU = (int) $pdo->query("SELECT id FROM showtimes WHERE movie_id = {$cleanupMovieId} AND hall_id = 5 ORDER BY id DESC LIMIT 1")->fetchColumn();
@@ -194,7 +194,7 @@ try {
     $rOverlap = $admin->req('POST', '/en/admin', [
         'csrf_token' => $admCsrf, 'action' => 'add_showtime',
         'movie_id' => $cleanupMovieId, 'hall_id' => 5,
-        'start_date' => '2026-12-30', 'start_hour' => '14', 'start_minute' => '00',
+        'start_date' => '2029-06-15', 'start_hour' => '14', 'start_minute' => '00',
         'price_standard' => 250, 'price_vip' => 380, 'price_sofa' => 900,
     ]);
 
@@ -202,7 +202,7 @@ try {
     $rAdd4D = $admin->req('POST', '/th/admin', [
         'csrf_token' => $admCsrf, 'action' => 'add_showtime',
         'movie_id' => $cleanupMovieId, 'hall_id' => 6,
-        'start_date' => '2026-12-30', 'start_hour' => '13', 'start_minute' => '00',
+        'start_date' => '2029-06-15', 'start_hour' => '13', 'start_minute' => '00',
         'price_standard' => 360,
     ]);
     $st4D = (int) $pdo->query("SELECT id FROM showtimes WHERE movie_id = {$cleanupMovieId} AND hall_id = 6 ORDER BY id DESC LIMIT 1")->fetchColumn();
