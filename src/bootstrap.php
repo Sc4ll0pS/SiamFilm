@@ -12,6 +12,8 @@ require_once __DIR__ . '/Database.php';
 require_once __DIR__ . '/Csrf.php';
 require_once __DIR__ . '/Flash.php';
 require_once __DIR__ . '/Auth.php';
+require_once __DIR__ . '/MovieRepository.php';
+require_once __DIR__ . '/SeatService.php';
 
 // Start session with safe cookie defaults
 if (session_status() === PHP_SESSION_NONE) {
@@ -70,4 +72,48 @@ function redirect(string $path): never
 {
     header('Location: ' . base_url($path));
     exit;
+}
+
+/**
+ * Format a MySQL DATETIME string as readable Thai date (e.g. 27 ธ.ค. 2569).
+ */
+function format_thai_date(string $datetime): string
+{
+    $months = [
+        1 => 'ม.ค.', 2 => 'ก.พ.', 3 => 'มี.ค.', 4 => 'เม.ย.',
+        5 => 'พ.ค.', 6 => 'มิ.ย.', 7 => 'ก.ค.', 8 => 'ส.ค.',
+        9 => 'ก.ย.', 10 => 'ต.ค.', 11 => 'พ.ย.', 12 => 'ธ.ค.',
+    ];
+    $ts = strtotime($datetime);
+    if ($ts === false) {
+        return $datetime;
+    }
+    $day = (int) date('j', $ts);
+    $month = $months[(int) date('n', $ts)] ?? '';
+    $yearBE = (int) date('Y', $ts) + 543;
+    return "{$day} {$month} {$yearBE}";
+}
+
+/**
+ * Format a MySQL DATETIME string as HH:MM (24-hour).
+ */
+function format_time(string $datetime): string
+{
+    $ts = strtotime($datetime);
+    return $ts === false ? $datetime : date('H:i', $ts);
+}
+
+/**
+ * Resolve poster URL (supports both external http(s) URLs and local relative assets).
+ */
+function poster_src(?string $posterUrl): string
+{
+    $posterUrl = trim((string) $posterUrl);
+    if ($posterUrl === '') {
+        return base_url('assets/img/poster-1.svg');
+    }
+    if (str_starts_with($posterUrl, 'http://') || str_starts_with($posterUrl, 'https://')) {
+        return $posterUrl;
+    }
+    return base_url($posterUrl);
 }
