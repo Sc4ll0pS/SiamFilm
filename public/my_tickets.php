@@ -44,7 +44,7 @@ require __DIR__ . '/../views/header.php';
             </div>
             <h2 class="h5 fw-semibold mb-1"><?= e($b['movie_title']) ?></h2>
             <div class="small text-secondary">
-              <?= e($b['hall_name']) ?> &middot;
+              <?= render_hall_name($b['hall_name']) ?> &middot;
               <?= e(format_thai_date($b['starts_at'])) ?> <?= e(format_time($b['starts_at'])) ?> <?= e(t('common.time_unit')) ?>
               <?php if (!empty($b['seat_labels'])): ?>
                 &middot; <strong class="text-body"><?= e($b['seat_labels']) ?></strong>

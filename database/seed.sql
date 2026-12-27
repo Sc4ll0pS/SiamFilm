@@ -49,3 +49,77 @@ INSERT INTO showtimes (id, movie_id, hall_id, starts_at, ends_at, price_standard
 (5, 2, 2, DATE_ADD(NOW(), INTERVAL 1 DAY), DATE_ADD(DATE_ADD(NOW(), INTERVAL 1 DAY), INTERVAL 110 MINUTE), 170.00, 270.00),
 (6, 3, 1, DATE_ADD(NOW(), INTERVAL 2 DAY), DATE_ADD(DATE_ADD(NOW(), INTERVAL 2 DAY), INTERVAL 105 MINUTE), 160.00, 250.00)
 ON DUPLICATE KEY UPDATE starts_at = VALUES(starts_at), ends_at = VALUES(ends_at);
+
+-- 6. Coupons
+INSERT INTO coupons (code, discount_percent, is_active) VALUES
+('WELCOME10', 10, 1),
+('BANKPROMO', 25, 1)
+ON DUPLICATE KEY UPDATE discount_percent = VALUES(discount_percent), is_active = VALUES(is_active);
+
+-- 7. Additional Halls (3, 4, IUltra, 4DXS) & Seats
+INSERT INTO halls (id, name) VALUES
+(3, 'โรงภาพยนตร์ 3'),
+(4, 'โรงภาพยนตร์ 4'),
+(5, 'IUltra'),
+(6, '4DXS')
+ON DUPLICATE KEY UPDATE name = VALUES(name);
+
+INSERT IGNORE INTO seats (hall_id, row_label, seat_no, seat_type)
+SELECT 3, r.row_label, n.seat_no, r.seat_type
+FROM (
+  SELECT 'A' AS row_label, 'standard' AS seat_type UNION ALL
+  SELECT 'B', 'standard' UNION ALL SELECT 'C', 'standard' UNION ALL
+  SELECT 'D', 'standard' UNION ALL SELECT 'E', 'vip'
+) r
+CROSS JOIN (
+  SELECT 1 AS seat_no UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL
+  SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8
+) n;
+
+INSERT IGNORE INTO seats (hall_id, row_label, seat_no, seat_type)
+SELECT 4, r.row_label, n.seat_no, r.seat_type
+FROM (
+  SELECT 'A' AS row_label, 'standard' AS seat_type UNION ALL
+  SELECT 'B', 'standard' UNION ALL SELECT 'C', 'standard' UNION ALL SELECT 'D', 'vip'
+) r
+CROSS JOIN (
+  SELECT 1 AS seat_no UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL
+  SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8
+) n;
+
+INSERT IGNORE INTO seats (hall_id, row_label, seat_no, seat_type)
+SELECT 5, r.row_label, n.seat_no, r.seat_type
+FROM (
+  SELECT 'A' AS row_label, 'standard' AS seat_type UNION ALL SELECT 'B', 'standard' UNION ALL
+  SELECT 'C', 'standard' UNION ALL SELECT 'D', 'standard' UNION ALL SELECT 'E', 'standard' UNION ALL
+  SELECT 'F', 'standard' UNION ALL SELECT 'G', 'standard' UNION ALL SELECT 'H', 'standard' UNION ALL
+  SELECT 'I', 'vip' UNION ALL SELECT 'J', 'vip' UNION ALL SELECT 'K', 'vip' UNION ALL
+  SELECT 'L', 'vip' UNION ALL SELECT 'M', 'vip' UNION ALL SELECT 'N', 'vip' UNION ALL SELECT 'O', 'vip'
+) r
+CROSS JOIN (
+  SELECT 1 AS seat_no UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL
+  SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9 UNION ALL SELECT 10 UNION ALL
+  SELECT 11 UNION ALL SELECT 12 UNION ALL SELECT 13 UNION ALL SELECT 14 UNION ALL SELECT 15 UNION ALL
+  SELECT 16 UNION ALL SELECT 17 UNION ALL SELECT 18 UNION ALL SELECT 19 UNION ALL SELECT 20 UNION ALL
+  SELECT 21 UNION ALL SELECT 22 UNION ALL SELECT 23 UNION ALL SELECT 24 UNION ALL SELECT 25 UNION ALL SELECT 26
+) n;
+
+INSERT IGNORE INTO seats (hall_id, row_label, seat_no, seat_type)
+SELECT 5, 'P', n.seat_no, 'sofa'
+FROM (
+  SELECT 1 AS seat_no UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL
+  SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9 UNION ALL SELECT 10 UNION ALL
+  SELECT 11 UNION ALL SELECT 12 UNION ALL SELECT 13
+) n;
+
+INSERT IGNORE INTO seats (hall_id, row_label, seat_no, seat_type)
+SELECT 6, r.row_label, n.seat_no, r.seat_type
+FROM (
+  SELECT 'A' AS row_label, 'standard' AS seat_type UNION ALL SELECT 'B', 'standard' UNION ALL
+  SELECT 'C', 'standard' UNION ALL SELECT 'D', 'standard' UNION ALL SELECT 'E', 'vip' UNION ALL SELECT 'F', 'vip'
+) r
+CROSS JOIN (
+  SELECT 1 AS seat_no UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL
+  SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL
+  SELECT 9 UNION ALL SELECT 10 UNION ALL SELECT 11 UNION ALL SELECT 12
+) n;

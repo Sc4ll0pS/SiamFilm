@@ -9,8 +9,6 @@ declare(strict_types=1);
 class MovieRepository
 {
     /**
-     * Fetch all movies with their upcoming showtimes (starts_at > NOW()).
-     *
      * @return array<int, array<string, mixed>>
      */
     public static function getMoviesWithUpcomingShowtimes(): array
@@ -23,7 +21,7 @@ class MovieRepository
 
         $showtimeRows = $pdo->query(
             'SELECT s.id, s.movie_id, s.hall_id, s.starts_at, s.ends_at,
-                    s.price_standard, s.price_vip, h.name AS hall_name
+                    s.price_standard, s.price_vip, s.price_sofa, h.name AS hall_name
              FROM showtimes s
              JOIN halls h ON h.id = s.hall_id
              WHERE s.starts_at > NOW()
@@ -57,49 +55,47 @@ class MovieRepository
     }
 
     /**
-     * Fetch upcoming showtimes (starts_at > NOW()) for a single movie, grouped by date.
-     *
      * @return array<string, array<int, array<string, mixed>>>
      */
     public static function getUpcomingShowtimesGroupedByDate(int $movieId): array
     {
         $pdo = Database::getConnection();
         $stmt = $pdo->prepare(
-            'SELECT s.id, s.movie_id, s.hall_id, s.starts_at, s.ends_at,
-                    s.price_standard, s.price_vip, h.name AS hall_name
+            "SELECT s.id, s.movie_id, s.hall_id, s.starts_at, s.ends_at,
+                    s.price_standard, s.price_vip, s.price_sofa, h.name AS hall_name,
+                    EXISTS(SELECT 1 FROM seats se WHERE se.hall_id = s.hall_id AND se.seat_type = 'sofa') AS has_sofa
              FROM showtimes s
              JOIN halls h ON h.id = s.hall_id
              WHERE s.movie_id = ? AND s.starts_at > NOW()
-             ORDER BY s.starts_at ASC'
+             ORDER BY s.starts_at ASC"
         );
         $stmt->execute([$movieId]);
         $rows = $stmt->fetchAll();
 
         $grouped = [];
         foreach ($rows as $row) {
+            $row['has_sofa'] = (bool) $row['has_sofa'];
             $dateKey = substr($row['starts_at'], 0, 10);
             $grouped[$dateKey][] = $row;
         }
         return $grouped;
     }
 
-    /**
-     * Fetch a single showtime with movie & hall details and whether it has started.
-     */
     public static function findShowtime(int $showtimeId): ?array
     {
         $pdo = Database::getConnection();
         $stmt = $pdo->prepare(
-            'SELECT s.id, s.movie_id, s.hall_id, s.starts_at, s.ends_at,
-                    s.price_standard, s.price_vip,
+            "SELECT s.id, s.movie_id, s.hall_id, s.starts_at, s.ends_at,
+                    s.price_standard, s.price_vip, s.price_sofa,
                     (s.starts_at <= NOW()) AS is_started,
+                    EXISTS(SELECT 1 FROM seats se WHERE se.hall_id = s.hall_id AND se.seat_type = 'sofa') AS has_sofa,
                     m.title AS movie_title, m.duration_min, m.poster_url,
                     h.name AS hall_name
              FROM showtimes s
              JOIN movies m ON m.id = s.movie_id
              JOIN halls h ON h.id = s.hall_id
              WHERE s.id = ?
-             LIMIT 1'
+             LIMIT 1"
         );
         $stmt->execute([$showtimeId]);
         $row = $stmt->fetch();
@@ -110,6 +106,7 @@ class MovieRepository
         $row['movie_id'] = (int) $row['movie_id'];
         $row['hall_id'] = (int) $row['hall_id'];
         $row['is_started'] = (bool) $row['is_started'];
+        $row['has_sofa'] = (bool) $row['has_sofa'];
         return $row;
     }
 }

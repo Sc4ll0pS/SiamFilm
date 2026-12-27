@@ -88,7 +88,7 @@ require __DIR__ . '/../views/header.php';
           <div class="small text-secondary"><?= e(t('checkout.booking_no', ['id' => (int) $booking['id']])) ?></div>
           <h1 class="h4 fw-semibold mb-1"><?= e($booking['movie_title']) ?></h1>
           <div class="text-secondary small">
-            <?= e($booking['hall_name']) ?> &middot;
+            <?= render_hall_name($booking['hall_name']) ?> &middot;
             <?= e(format_thai_date($booking['starts_at'])) ?> &middot;
             <?= e(format_time($booking['starts_at'])) ?> – <?= e(format_time($booking['ends_at'])) ?> <?= e(t('common.time_unit')) ?>
           </div>
@@ -126,15 +126,35 @@ require __DIR__ . '/../views/header.php';
               <tbody>
                 <?php foreach ($seats as $seat): ?>
                   <tr>
-                    <td class="fw-medium"><?= e($seat['row_label'] . $seat['seat_no']) ?></td>
+                    <td class="fw-medium">
+                      <?= e($seat['seat_type'] === 'sofa' ? 'SF' . (int) $seat['seat_no'] : $seat['row_label'] . $seat['seat_no']) ?>
+                    </td>
                     <td class="small text-secondary">
-                      <?= e($seat['seat_type'] === 'vip' ? t('common.vip') : t('common.standard')) ?>
+                      <?php
+                        if ($seat['seat_type'] === 'sofa') {
+                            echo e(t('common.sofa'));
+                        } elseif ($seat['seat_type'] === 'vip') {
+                            echo e(t('common.vip'));
+                        } else {
+                            echo e(t('common.standard'));
+                        }
+                      ?>
                     </td>
                     <td class="text-end">฿<?= number_format((float) $seat['price'], 2) ?></td>
                   </tr>
                 <?php endforeach; ?>
               </tbody>
               <tfoot>
+                <?php if (!empty($booking['coupon_code']) && (float) $booking['discount_amount'] > 0): ?>
+                  <tr class="text-secondary small">
+                    <td colspan="2" class="pt-2"><?= e(t('checkout.subtotal')) ?></td>
+                    <td class="text-end pt-2">฿<?= number_format((float) $booking['subtotal'], 2) ?></td>
+                  </tr>
+                  <tr class="text-success small">
+                    <td colspan="2"><?= e(t('checkout.discount', ['code' => $booking['coupon_code']])) ?></td>
+                    <td class="text-end">-฿<?= number_format((float) $booking['discount_amount'], 2) ?></td>
+                  </tr>
+                <?php endif; ?>
                 <tr>
                   <th colspan="2" class="pt-3 small text-secondary fw-normal"><?= e(t('payment.total_label')) ?></th>
                   <th class="text-end fs-5 fw-semibold pt-3">฿<?= number_format((float) $booking['total'], 2) ?></th>

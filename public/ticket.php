@@ -33,7 +33,10 @@ if ($lookup['status'] === 'forbidden') {
 
 $booking = $lookup['booking'];
 $seats = $lookup['seats'];
-$seatLabels = array_map(fn ($s) => $s['row_label'] . $s['seat_no'], $seats);
+$seatLabels = array_map(
+    fn ($s) => ($s['seat_type'] === 'sofa' ? 'SF' . (int) $s['seat_no'] : $s['row_label'] . $s['seat_no']),
+    $seats
+);
 
 $pageTitle = t('ticket.title', ['id' => $booking['id']]);
 require __DIR__ . '/../views/header.php';
@@ -77,7 +80,7 @@ require __DIR__ . '/../views/header.php';
           <div class="row g-3 small mb-4">
             <div class="col-6">
               <div class="text-secondary"><?= e(t('checkout.hall')) ?></div>
-              <div class="fw-semibold"><?= e($booking['hall_name']) ?></div>
+              <div class="fw-semibold"><?= render_hall_name($booking['hall_name']) ?></div>
             </div>
             <div class="col-6">
               <div class="text-secondary"><?= e(t('checkout.datetime')) ?></div>

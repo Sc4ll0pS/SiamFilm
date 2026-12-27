@@ -169,3 +169,18 @@ function poster_src(?string $posterUrl): string
     }
     return base_url($posterUrl);
 }
+
+/**
+ * Render hall name with special styling for IUltra (blue) and 4DXS (red).
+ */
+function render_hall_name(string $hallName): string
+{
+    $upper = strtoupper(trim($hallName));
+    if ($upper === 'IULTRA') {
+        return '<span class="sf-hall-iultra">' . e($hallName) . '</span>';
+    }
+    if ($upper === '4DXS') {
+        return '<span class="sf-hall-4dxs">' . e($hallName) . '</span>';
+    }
+    return e($hallName);
+}

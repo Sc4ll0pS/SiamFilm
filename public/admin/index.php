@@ -24,6 +24,7 @@ $startHourInput = date('H', $defaultTs);
 $startMinuteInput = date('i', $defaultTs);
 $priceStandard = '180';
 $priceVip = '280';
+$priceSofa = '600';
 
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     if ($editMovieId > 0) {
@@ -51,6 +52,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
             }
             $priceStandard = (string) (float) $editingShowtime['price_standard'];
             $priceVip = (string) (float) $editingShowtime['price_vip'];
+            $priceSofa = (string) (float) ($editingShowtime['price_sofa'] ?? 0);
         } else {
             $editShowtimeId = 0;
             Flash::set('warning', t('admin.err_st_nf'));
@@ -100,6 +102,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $selectedHallId = (string) ($_POST['hall_id'] ?? '');
         $priceStandard = (string) ($_POST['price_standard'] ?? '');
         $priceVip = (string) ($_POST['price_vip'] ?? '');
+        $priceSofa = (string) ($_POST['price_sofa'] ?? '0');
 
         if (!empty($_POST['starts_at'])) {
             $startsAtInput = (string) $_POST['starts_at'];
@@ -124,7 +127,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 (int) $selectedHallId,
                 $startsAtInput,
                 (float) $priceStandard,
-                (float) $priceVip
+                (float) $priceVip,
+                (float) $priceSofa
             );
             if ($res['ok']) {
                 Flash::set('success', t('admin.flash_st_upd', ['id' => $editShowtimeId]));
@@ -138,7 +142,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 (int) $selectedHallId,
                 $startsAtInput,
                 (float) $priceStandard,
-                (float) $priceVip
+                (float) $priceVip,
+                (float) $priceSofa
             );
             if ($res['ok']) {
                 Flash::set('success', t('admin.flash_st_added'));
@@ -292,14 +297,19 @@ require __DIR__ . '/../../views/header.php';
             </select>
           </div>
 
-          <div class="col-sm-6">
+          <div class="col-sm-4">
             <label for="priceStandard" class="form-label small text-secondary"><?= e(t('admin.price_std')) ?></label>
             <input type="number" step="0.01" min="1" class="form-control" id="priceStandard" name="price_standard" value="<?= e($priceStandard) ?>" required>
           </div>
 
-          <div class="col-sm-6">
+          <div class="col-sm-4">
             <label for="priceVip" class="form-label small text-secondary"><?= e(t('admin.price_vip')) ?></label>
             <input type="number" step="0.01" min="1" class="form-control" id="priceVip" name="price_vip" value="<?= e($priceVip) ?>" required>
+          </div>
+
+          <div class="col-sm-4">
+            <label for="priceSofa" class="form-label small text-secondary"><?= e(t('admin.price_sofa')) ?></label>
+            <input type="number" step="0.01" min="0" class="form-control" id="priceSofa" name="price_sofa" value="<?= e($priceSofa) ?>">
           </div>
         </div>
 
@@ -368,6 +378,7 @@ require __DIR__ . '/../../views/header.php';
           <th><?= e(t('checkout.datetime')) ?></th>
           <th class="text-end"><?= e(t('common.standard')) ?></th>
           <th class="text-end"><?= e(t('common.vip')) ?></th>
+          <th class="text-end">Sofa</th>
           <th><?= e(t('admin.col_status')) ?></th>
           <th class="text-end"><?= e(t('admin.col_actions')) ?></th>
         </tr>
@@ -377,13 +388,14 @@ require __DIR__ . '/../../views/header.php';
           <tr>
             <td><?= (int) $st['id'] ?></td>
             <td class="fw-medium"><?= e($st['movie_title']) ?></td>
-            <td><?= e($st['hall_name']) ?></td>
+            <td><?= render_hall_name($st['hall_name']) ?></td>
             <td>
               <?= e(format_thai_date($st['starts_at'])) ?>
               <?= e(format_time($st['starts_at'])) ?>–<?= e(format_time($st['ends_at'])) ?>
             </td>
             <td class="text-end">฿<?= number_format((float) $st['price_standard'], 0) ?></td>
             <td class="text-end">฿<?= number_format((float) $st['price_vip'], 0) ?></td>
+            <td class="text-end"><?= (float) $st['price_sofa'] > 0 ? '฿' . number_format((float) $st['price_sofa'], 0) : '—' ?></td>
             <td>
               <?php if ((bool) $st['is_started']): ?>
                 <span class="badge text-bg-light text-secondary border rounded-pill"><?= e(t('admin.status_started')) ?></span>

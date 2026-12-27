@@ -569,6 +569,108 @@ html.sf-theme-transition .btn {
   transition: background-color 0.28s ease, color 0.28s ease, border-color 0.28s ease, box-shadow 0.28s ease !important;
 }
 
+/* Special Hall Names (IUltra = Blue, 4DXS = Red) */
+.sf-hall-iultra {
+  color: #0071e3;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.sf-hall-4dxs {
+  color: #d93025;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+[data-bs-theme="dark"] .sf-hall-iultra {
+  color: #2997ff;
+}
+
+[data-bs-theme="dark"] .sf-hall-4dxs {
+  color: #ff453a;
+}
+
+/* Sofa Seat (2 combined seats) */
+.sf-seat-sofa {
+  width: 88px;
+  border-radius: 12px 12px 7px 7px;
+  background-color: rgba(0, 113, 227, 0.14);
+  border-color: var(--sf-accent);
+  color: var(--sf-accent);
+  font-weight: 600;
+}
+
+[data-bs-theme="dark"] .sf-seat-sofa {
+  background-color: rgba(41, 151, 255, 0.2);
+  border-color: #2997ff;
+  color: #7cc0ff;
+}
+
+.sf-seat-sofa.sf-seat-selected {
+  background-color: var(--sf-accent);
+  border-color: var(--sf-accent);
+  color: #ffffff;
+}
+
+.sf-seat-sofa.sf-seat-held,
+.sf-seat-sofa.sf-seat-sold {
+  background-color: #e5e5ea;
+  border-color: #c7c7cc;
+  color: #8e8e93;
+}
+
+[data-bs-theme="dark"] .sf-seat-sofa.sf-seat-held,
+[data-bs-theme="dark"] .sf-seat-sofa.sf-seat-sold {
+  background-color: #232325;
+  border-color: #3a3a3c;
+  color: #636366;
+}
+
+.sf-legend-sofa {
+  width: 32px;
+}
+
+/* IUltra Auditorium (Large IMAX-style 26-column layout) */
+.sf-hall-grid-iultra {
+  gap: 0.32rem;
+}
+
+.sf-hall-grid-iultra .sf-row-seats {
+  gap: 4px;
+}
+
+.sf-hall-grid-iultra .sf-seat {
+  width: 30px;
+  height: 28px;
+  font-size: 0.6rem;
+  border-radius: 7px 7px 4px 4px;
+  padding: 0;
+}
+
+.sf-hall-grid-iultra .sf-seat-sofa {
+  width: 64px;
+  height: 34px;
+  font-size: 0.68rem;
+}
+
+.sf-screen-iultra {
+  max-width: 760px;
+  height: 7px;
+}
+
+/* 4DXS Auditorium (Compact 4-seat motion pods with wider gaps) */
+.sf-hall-grid-4dxs {
+  gap: 1.05rem;
+}
+
+.sf-hall-grid-4dxs .sf-row-seats {
+  gap: 0.45rem;
+}
+
+.sf-hall-grid-4dxs .sf-pod-gap {
+  margin-right: 1.25rem;
+}
+
 /* Respect prefers-reduced-motion */
 @media (prefers-reduced-motion: reduce) {
   *,

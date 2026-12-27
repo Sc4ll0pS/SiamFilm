@@ -38,7 +38,7 @@ class BookingService
         $pdo->beginTransaction();
         try {
             $stStmt = $pdo->prepare(
-                'SELECT id, hall_id, price_standard, price_vip, (starts_at <= NOW()) AS is_started
+                'SELECT id, hall_id, price_standard, price_vip, price_sofa, (starts_at <= NOW()) AS is_started
                  FROM showtimes
                  WHERE id = ?
                  LIMIT 1'
@@ -72,11 +72,18 @@ class BookingService
 
             $priceStandard = (float) $showtime['price_standard'];
             $priceVip = (float) $showtime['price_vip'];
+            $priceSofa = (float) $showtime['price_sofa'];
             $seatPriceList = [];
             $total = 0.0;
 
             foreach ($seats as $seat) {
-                $price = $seat['seat_type'] === 'vip' ? $priceVip : $priceStandard;
+                if ($seat['seat_type'] === 'sofa') {
+                    $price = $priceSofa;
+                } elseif ($seat['seat_type'] === 'vip') {
+                    $price = $priceVip;
+                } else {
+                    $price = $priceStandard;
+                }
                 $seatPriceList[] = [
                     'seat_id' => (int) $seat['id'],
                     'price'   => $price,
@@ -85,10 +92,10 @@ class BookingService
             }
 
             $insertBooking = $pdo->prepare(
-                "INSERT INTO bookings (user_id, showtime_id, status, total, expires_at)
-                 VALUES (?, ?, 'pending', ?, DATE_ADD(NOW(), INTERVAL 5 MINUTE))"
+                "INSERT INTO bookings (user_id, showtime_id, status, subtotal, discount_amount, total, expires_at)
+                 VALUES (?, ?, 'pending', ?, 0.00, ?, DATE_ADD(NOW(), INTERVAL 5 MINUTE))"
             );
-            $insertBooking->execute([$userId, $showtimeId, $total]);
+            $insertBooking->execute([$userId, $showtimeId, $total, $total]);
             $bookingId = (int) $pdo->lastInsertId();
 
             $insertSeat = $pdo->prepare(
@@ -132,7 +139,9 @@ class BookingService
         SeatService::releaseExpiredBookings($pdo);
 
         $stmt = $pdo->prepare(
-            'SELECT b.id, b.user_id, b.showtime_id, b.status, b.total,
+            'SELECT b.id, b.user_id, b.showtime_id, b.status,
+                    COALESCE(b.subtotal, b.total) AS subtotal,
+                    b.coupon_code, b.discount_amount, b.total,
                     b.expires_at, b.checkout_agreed_at, b.paid_at, b.ticket_code, b.used_at, b.created_at,
                     GREATEST(0, TIMESTAMPDIFF(SECOND, NOW(), b.expires_at)) AS remaining_seconds,
                     s.starts_at, s.ends_at,
@@ -176,6 +185,101 @@ class BookingService
             'booking' => $booking,
             'seats'   => $seats,
         ];
+    }
+
+    /**
+     * Apply or remove a coupon on a pending booking (server-side discount calculation - BR-03).
+     * Does NOT extend the 5-minute seat hold timer.
+     *
+     * @return array{ok: bool, http_code: int, message?: string, error?: string}
+     */
+    public static function applyCoupon(int $bookingId, int $userId, string $rawCode): array
+    {
+        $code = strtoupper(trim($rawCode));
+        $pdo = Database::getConnection();
+        $pdo->beginTransaction();
+
+        try {
+            $stmt = $pdo->prepare(
+                'SELECT id, user_id, status, COALESCE(subtotal, total) AS subtotal, (expires_at <= NOW()) AS is_expired
+                 FROM bookings
+                 WHERE id = ?
+                 FOR UPDATE'
+            );
+            $stmt->execute([$bookingId]);
+            $booking = $stmt->fetch();
+
+            if (!$booking) {
+                $pdo->rollBack();
+                return ['ok' => false, 'http_code' => 404, 'error' => t('payment.err_not_found')];
+            }
+
+            if ((int) $booking['user_id'] !== $userId) {
+                $pdo->rollBack();
+                return ['ok' => false, 'http_code' => 403, 'error' => t('payment.err_forbidden')];
+            }
+
+            if ($booking['status'] === 'paid') {
+                $pdo->rollBack();
+                return ['ok' => false, 'http_code' => 409, 'error' => t('payment.err_already_paid')];
+            }
+
+            if ($booking['status'] === 'expired' || (bool) $booking['is_expired']) {
+                if ($booking['status'] === 'pending') {
+                    $pdo->prepare('DELETE FROM booking_seats WHERE booking_id = ?')->execute([$bookingId]);
+                    $pdo->prepare("UPDATE bookings SET status = 'expired' WHERE id = ?")->execute([$bookingId]);
+                    $pdo->commit();
+                } else {
+                    $pdo->rollBack();
+                }
+                return ['ok' => false, 'http_code' => 409, 'error' => t('checkout.err_expired')];
+            }
+
+            $subtotal = (float) $booking['subtotal'];
+
+            if ($code === '') {
+                $upd = $pdo->prepare(
+                    "UPDATE bookings SET subtotal = ?, coupon_code = NULL, discount_amount = 0.00, total = ? WHERE id = ? AND status = 'pending'"
+                );
+                $upd->execute([$subtotal, $subtotal, $bookingId]);
+                $pdo->commit();
+                return ['ok' => true, 'http_code' => 200, 'message' => t('checkout.coupon_removed')];
+            }
+
+            $cStmt = $pdo->prepare(
+                'SELECT code, discount_percent FROM coupons WHERE code = ? AND is_active = 1 LIMIT 1'
+            );
+            $cStmt->execute([$code]);
+            $coupon = $cStmt->fetch();
+
+            if (!$coupon) {
+                $pdo->rollBack();
+                return ['ok' => false, 'http_code' => 400, 'error' => t('checkout.coupon_invalid')];
+            }
+
+            $percent = (int) $coupon['discount_percent'];
+            $discount = round($subtotal * ($percent / 100), 2);
+            $finalTotal = max(0.0, round($subtotal - $discount, 2));
+
+            $upd = $pdo->prepare(
+                "UPDATE bookings
+                 SET subtotal = ?, coupon_code = ?, discount_amount = ?, total = ?
+                 WHERE id = ? AND status = 'pending'"
+            );
+            $upd->execute([$subtotal, $coupon['code'], $discount, $finalTotal, $bookingId]);
+            $pdo->commit();
+
+            return [
+                'ok'        => true,
+                'http_code' => 200,
+                'message'   => t('checkout.coupon_applied', ['code' => $coupon['code'], 'percent' => $percent]),
+            ];
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
     }
 
     /**

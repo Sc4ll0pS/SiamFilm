@@ -22,6 +22,16 @@ if ($map === null) {
 $showtime = $map['showtime'];
 $rows = $map['rows'];
 $isStarted = $showtime['is_started'];
+$hallUpper = strtoupper(trim($showtime['hall_name']));
+$isIUltra = ($hallUpper === 'IULTRA');
+$is4DXS = ($hallUpper === '4DXS');
+
+$gridClasses = ['sf-seat-grid'];
+if ($isIUltra) {
+    $gridClasses[] = 'sf-hall-grid-iultra';
+} elseif ($is4DXS) {
+    $gridClasses[] = 'sf-hall-grid-4dxs';
+}
 
 $pageTitle = t('seats.title', ['movie' => $showtime['movie_title']]);
 require __DIR__ . '/../views/header.php';
@@ -38,7 +48,7 @@ require __DIR__ . '/../views/header.php';
     <div>
       <h1 class="h4 fw-semibold mb-1"><?= e($showtime['movie_title']) ?></h1>
       <div class="text-secondary small">
-        <?= e($showtime['hall_name']) ?> &middot;
+        <?= render_hall_name($showtime['hall_name']) ?> &middot;
         <?= e(format_thai_date($showtime['starts_at'])) ?> &middot;
         <?= e(format_time($showtime['starts_at'])) ?> – <?= e(format_time($showtime['ends_at'])) ?> <?= e(t('common.time_unit')) ?>
       </div>
@@ -52,6 +62,12 @@ require __DIR__ . '/../views/header.php';
         <span class="text-secondary"><?= e(t('common.vip')) ?></span>
         <strong class="ms-1">฿<?= number_format((float) $showtime['price_vip'], 0) ?></strong>
       </div>
+      <?php if ($showtime['has_sofa']): ?>
+        <div class="sf-price-chip">
+          <span class="text-secondary"><?= e(t('common.sofa')) ?></span>
+          <strong class="ms-1">฿<?= number_format((float) $showtime['price_sofa'], 0) ?></strong>
+        </div>
+      <?php endif; ?>
       <?php if (!$isStarted): ?>
         <button
           type="button"
@@ -80,8 +96,8 @@ require __DIR__ . '/../views/header.php';
   <div id="seatAlert" class="alert alert-warning rounded-4 d-none" role="alert"></div>
 
   <!-- Seat Map -->
-  <div class="sf-surface p-4 mb-4">
-    <div class="d-flex flex-wrap justify-content-center gap-3 small text-secondary mb-4">
+  <div class="sf-surface p-3 p-md-4 mb-4">
+    <div class="d-flex flex-wrap justify-content-center gap-3 small text-secondary mb-3">
       <div class="d-flex align-items-center gap-2">
         <span class="sf-legend-box sf-seat-standard"></span>
         <span><?= e(t('seats.legend_std')) ?></span>
@@ -90,6 +106,12 @@ require __DIR__ . '/../views/header.php';
         <span class="sf-legend-box sf-seat-vip"></span>
         <span><?= e(t('seats.legend_vip')) ?></span>
       </div>
+      <?php if ($showtime['has_sofa']): ?>
+        <div class="d-flex align-items-center gap-2">
+          <span class="sf-legend-box sf-seat-sofa sf-legend-sofa"></span>
+          <span><?= e(t('seats.legend_sofa')) ?></span>
+        </div>
+      <?php endif; ?>
       <div class="d-flex align-items-center gap-2">
         <span class="sf-legend-box sf-seat-selected"></span>
         <span><?= e(t('seats.legend_selected')) ?></span>
@@ -104,8 +126,12 @@ require __DIR__ . '/../views/header.php';
       </div>
     </div>
 
+    <div class="text-center small text-secondary mb-4">
+      <?= e(t('seats.live_status')) ?>
+    </div>
+
     <div class="text-center mb-4">
-      <div class="sf-screen-bar mx-auto"></div>
+      <div class="sf-screen-bar mx-auto <?= $isIUltra ? 'sf-screen-iultra' : '' ?>"></div>
       <div class="small text-secondary mt-2"><?= e(t('seats.screen')) ?></div>
     </div>
 
@@ -115,12 +141,15 @@ require __DIR__ . '/../views/header.php';
       data-showtime-id="<?= (int) $showtime['id'] ?>"
       data-api-url="<?= e(lang_url('api/seats') . '?showtime_id=' . (int) $showtime['id']) ?>"
       data-max-seats="6"
+      data-poll-ms="2000"
       data-none-text="<?= e(t('seats.none_selected')) ?>"
       data-max-warning="<?= e(t('seats.max_warning', ['max' => 6])) ?>"
       data-taken-text="<?= e(t('seats.taken_refresh')) ?>"
+      data-taken-submit-text="<?= e(t('seats.taken_submit')) ?>"
+      data-rechecking-text="<?= e(t('seats.rechecking')) ?>"
       data-refresh-error="<?= e(t('seats.refresh_error')) ?>"
     >
-      <div class="sf-seat-grid">
+      <div class="<?= e(implode(' ', $gridClasses)) ?>">
         <?php foreach ($rows as $rowLabel => $seats): ?>
           <div class="sf-seat-row">
             <div class="sf-row-label"><?= e($rowLabel) ?></div>
@@ -128,14 +157,26 @@ require __DIR__ . '/../views/header.php';
               <?php foreach ($seats as $seat): ?>
                 <?php
                   $status = $seat['status'];
+                  $type = $seat['seat_type'];
                   $isAvailable = ($status === 'available');
                   $classes = ['sf-seat'];
+                  if ($type === 'sofa') {
+                      $classes[] = 'sf-seat-sofa';
+                  }
                   if ($status === 'sold') {
                       $classes[] = 'sf-seat-sold';
                   } elseif ($status === 'held') {
                       $classes[] = 'sf-seat-held';
                   } else {
-                      $classes[] = $seat['seat_type'] === 'vip' ? 'sf-seat-vip' : 'sf-seat-standard';
+                      if ($type === 'vip') {
+                          $classes[] = 'sf-seat-vip';
+                      } elseif ($type === 'standard') {
+                          $classes[] = 'sf-seat-standard';
+                      }
+                  }
+                  // 4DXS motion pods: wider gap after seat 4 and seat 8
+                  if ($is4DXS && in_array((int) $seat['seat_no'], [4, 8], true)) {
+                      $classes[] = 'sf-pod-gap';
                   }
                 ?>
                 <button
@@ -143,7 +184,7 @@ require __DIR__ . '/../views/header.php';
                   class="<?= e(implode(' ', $classes)) ?>"
                   data-seat-id="<?= (int) $seat['id'] ?>"
                   data-label="<?= e($seat['label']) ?>"
-                  data-type="<?= e($seat['seat_type']) ?>"
+                  data-type="<?= e($type) ?>"
                   data-price="<?= e((string) $seat['price']) ?>"
                   data-status="<?= e($status) ?>"
                   aria-label="<?= e($seat['label']) ?>"
@@ -159,7 +200,7 @@ require __DIR__ . '/../views/header.php';
       </div>
     </div>
 
-    <div class="text-center text-secondary small mt-3 d-md-none">
+    <div class="text-center text-secondary small mt-3">
       <?= e(t('seats.mobile_hint')) ?>
     </div>
   </div>

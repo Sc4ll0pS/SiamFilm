@@ -37,7 +37,7 @@ class AdminService
     {
         $pdo = Database::getConnection();
         $stmt = $pdo->prepare(
-            'SELECT id, movie_id, hall_id, starts_at, ends_at, price_standard, price_vip
+            'SELECT id, movie_id, hall_id, starts_at, ends_at, price_standard, price_vip, price_sofa
              FROM showtimes
              WHERE id = ?
              LIMIT 1'
@@ -53,7 +53,12 @@ class AdminService
     public static function getAllHalls(): array
     {
         $pdo = Database::getConnection();
-        return $pdo->query('SELECT id, name FROM halls ORDER BY id ASC')->fetchAll();
+        return $pdo->query(
+            "SELECT h.id, h.name,
+                    EXISTS(SELECT 1 FROM seats se WHERE se.hall_id = h.id AND se.seat_type = 'sofa') AS has_sofa
+             FROM halls h
+             ORDER BY h.id ASC"
+        )->fetchAll();
     }
 
     /**
@@ -64,7 +69,7 @@ class AdminService
         $pdo = Database::getConnection();
         return $pdo->query(
             'SELECT s.id, s.movie_id, s.hall_id, s.starts_at, s.ends_at,
-                    s.price_standard, s.price_vip,
+                    s.price_standard, s.price_vip, s.price_sofa,
                     (s.starts_at <= NOW()) AS is_started,
                     m.title AS movie_title,
                     h.name AS hall_name,
@@ -193,9 +198,10 @@ class AdminService
         int $hallId,
         string $startsAtInput,
         float $priceStandard,
-        float $priceVip
+        float $priceVip,
+        float $priceSofa = 0.0
     ): array {
-        return self::saveShowtime(null, $movieId, $hallId, $startsAtInput, $priceStandard, $priceVip);
+        return self::saveShowtime(null, $movieId, $hallId, $startsAtInput, $priceStandard, $priceVip, $priceSofa);
     }
 
     /**
@@ -207,12 +213,13 @@ class AdminService
         int $hallId,
         string $startsAtInput,
         float $priceStandard,
-        float $priceVip
+        float $priceVip,
+        float $priceSofa = 0.0
     ): array {
         if ($showtimeId <= 0) {
             return ['ok' => false, 'http_code' => 400, 'error' => t('admin.err_st_nf')];
         }
-        return self::saveShowtime($showtimeId, $movieId, $hallId, $startsAtInput, $priceStandard, $priceVip);
+        return self::saveShowtime($showtimeId, $movieId, $hallId, $startsAtInput, $priceStandard, $priceVip, $priceSofa);
     }
 
     /**
@@ -224,13 +231,14 @@ class AdminService
         int $hallId,
         string $startsAtInput,
         float $priceStandard,
-        float $priceVip
+        float $priceVip,
+        float $priceSofa = 0.0
     ): array {
         if ($movieId <= 0 || $hallId <= 0) {
             return ['ok' => false, 'http_code' => 400, 'error' => t('admin.err_st_select')];
         }
 
-        if ($priceStandard <= 0 || $priceVip <= 0 || $priceStandard > 99999 || $priceVip > 99999) {
+        if ($priceStandard <= 0 || $priceVip <= 0 || $priceStandard > 99999 || $priceVip > 99999 || $priceSofa < 0 || $priceSofa > 99999) {
             return ['ok' => false, 'http_code' => 400, 'error' => t('admin.err_st_price')];
         }
 
@@ -255,6 +263,18 @@ class AdminService
             if (!$hall) {
                 $pdo->rollBack();
                 return ['ok' => false, 'http_code' => 404, 'error' => t('admin.err_hall_nf')];
+            }
+
+            // If this hall has Sofa seats (e.g. IUltra), require admin-set Sofa price > 0
+            $sofaCountStmt = $pdo->prepare("SELECT COUNT(*) FROM seats WHERE hall_id = ? AND seat_type = 'sofa'");
+            $sofaCountStmt->execute([$hallId]);
+            $hallHasSofa = ((int) $sofaCountStmt->fetchColumn() > 0);
+            if ($hallHasSofa && $priceSofa <= 0) {
+                $pdo->rollBack();
+                return ['ok' => false, 'http_code' => 400, 'error' => t('admin.err_st_sofa_price')];
+            }
+            if (!$hallHasSofa) {
+                $priceSofa = 0.0;
             }
 
             if ($showtimeId !== null) {
@@ -335,18 +355,18 @@ class AdminService
             if ($showtimeId !== null) {
                 $update = $pdo->prepare(
                     'UPDATE showtimes
-                     SET movie_id = ?, hall_id = ?, starts_at = ?, ends_at = ?, price_standard = ?, price_vip = ?
+                     SET movie_id = ?, hall_id = ?, starts_at = ?, ends_at = ?, price_standard = ?, price_vip = ?, price_sofa = ?
                      WHERE id = ?'
                 );
-                $update->execute([$movieId, $hallId, $newStart, $newEnd, $priceStandard, $priceVip, $showtimeId]);
+                $update->execute([$movieId, $hallId, $newStart, $newEnd, $priceStandard, $priceVip, $priceSofa, $showtimeId]);
                 $savedId = $showtimeId;
                 $httpCode = 200;
             } else {
                 $insert = $pdo->prepare(
-                    'INSERT INTO showtimes (movie_id, hall_id, starts_at, ends_at, price_standard, price_vip)
-                     VALUES (?, ?, ?, ?, ?, ?)'
+                    'INSERT INTO showtimes (movie_id, hall_id, starts_at, ends_at, price_standard, price_vip, price_sofa)
+                     VALUES (?, ?, ?, ?, ?, ?, ?)'
                 );
-                $insert->execute([$movieId, $hallId, $newStart, $newEnd, $priceStandard, $priceVip]);
+                $insert->execute([$movieId, $hallId, $newStart, $newEnd, $priceStandard, $priceVip, $priceSofa]);
                 $savedId = (int) $pdo->lastInsertId();
                 $httpCode = 201;
             }

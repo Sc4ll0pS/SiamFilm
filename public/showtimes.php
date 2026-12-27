@@ -65,11 +65,14 @@ require __DIR__ . '/../views/header.php';
                     <span class="fs-5 fw-semibold">
                       <?= e(format_time($st['starts_at'])) ?> – <?= e(format_time($st['ends_at'])) ?>
                     </span>
-                    <span class="small text-secondary"><?= e($st['hall_name']) ?></span>
+                    <span class="small text-secondary"><?= render_hall_name($st['hall_name']) ?></span>
                   </div>
-                  <div class="small text-secondary mb-3 d-flex gap-3">
+                  <div class="small text-secondary mb-3 d-flex flex-wrap gap-3">
                     <span><?= e(t('common.standard')) ?> <strong class="text-body">฿<?= number_format((float) $st['price_standard'], 0) ?></strong></span>
                     <span><?= e(t('common.vip')) ?> <strong class="text-body">฿<?= number_format((float) $st['price_vip'], 0) ?></strong></span>
+                    <?php if ($st['has_sofa']): ?>
+                      <span><?= e(t('common.sofa')) ?> <strong class="text-body">฿<?= number_format((float) $st['price_sofa'], 0) ?></strong></span>
+                    <?php endif; ?>
                   </div>
                 </div>
                 <a

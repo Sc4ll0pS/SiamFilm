@@ -9,7 +9,6 @@ class SeatService
 {
     /**
      * Release all expired pending bookings and free their seats (BR-02).
-     * Runs inside a transaction if one is not already active.
      */
     public static function releaseExpiredBookings(PDO $pdo): void
     {
@@ -50,8 +49,6 @@ class SeatService
     public static function getSeatMap(int $showtimeId): ?array
     {
         $pdo = Database::getConnection();
-
-        // Always release expired holds before displaying the seat map (BR-02)
         self::releaseExpiredBookings($pdo);
 
         $showtime = MovieRepository::findShowtime($showtimeId);
@@ -81,15 +78,22 @@ class SeatService
                 $status = 'held';
             }
 
-            $price = $seat['seat_type'] === 'vip'
-                ? (float) $showtime['price_vip']
-                : (float) $showtime['price_standard'];
+            if ($seat['seat_type'] === 'sofa') {
+                $price = (float) $showtime['price_sofa'];
+                $label = 'SF' . (int) $seat['seat_no'];
+            } elseif ($seat['seat_type'] === 'vip') {
+                $price = (float) $showtime['price_vip'];
+                $label = $seat['row_label'] . $seat['seat_no'];
+            } else {
+                $price = (float) $showtime['price_standard'];
+                $label = $seat['row_label'] . $seat['seat_no'];
+            }
 
             $rows[$seat['row_label']][] = [
                 'id'        => (int) $seat['id'],
                 'row_label' => $seat['row_label'],
                 'seat_no'   => (int) $seat['seat_no'],
-                'label'     => $seat['row_label'] . $seat['seat_no'],
+                'label'     => $label,
                 'seat_type' => $seat['seat_type'],
                 'status'    => $status,
                 'price'     => $price,
