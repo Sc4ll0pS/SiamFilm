@@ -58,10 +58,12 @@ require __DIR__ . '/../views/header.php';
         <span class="text-secondary"><?= e(t('common.standard')) ?></span>
         <strong class="ms-1">฿<?= number_format((float) $showtime['price_standard'], 0) ?></strong>
       </div>
-      <div class="sf-price-chip">
-        <span class="text-secondary"><?= e(t('common.vip')) ?></span>
-        <strong class="ms-1">฿<?= number_format((float) $showtime['price_vip'], 0) ?></strong>
-      </div>
+      <?php if ($showtime['has_vip']): ?>
+        <div class="sf-price-chip">
+          <span class="text-secondary"><?= e(t('common.vip')) ?></span>
+          <strong class="ms-1">฿<?= number_format((float) $showtime['price_vip'], 0) ?></strong>
+        </div>
+      <?php endif; ?>
       <?php if ($showtime['has_sofa']): ?>
         <div class="sf-price-chip">
           <span class="text-secondary"><?= e(t('common.sofa')) ?></span>
@@ -102,10 +104,12 @@ require __DIR__ . '/../views/header.php';
         <span class="sf-legend-box sf-seat-standard"></span>
         <span><?= e(t('seats.legend_std')) ?></span>
       </div>
-      <div class="d-flex align-items-center gap-2">
-        <span class="sf-legend-box sf-seat-vip"></span>
-        <span><?= e(t('seats.legend_vip')) ?></span>
-      </div>
+      <?php if ($showtime['has_vip']): ?>
+        <div class="d-flex align-items-center gap-2">
+          <span class="sf-legend-box sf-seat-vip"></span>
+          <span><?= e(t('seats.legend_vip')) ?></span>
+        </div>
+      <?php endif; ?>
       <?php if ($showtime['has_sofa']): ?>
         <div class="d-flex align-items-center gap-2">
           <span class="sf-legend-box sf-seat-sofa sf-legend-sofa"></span>
@@ -150,14 +154,21 @@ require __DIR__ . '/../views/header.php';
       data-refresh-error="<?= e(t('seats.refresh_error')) ?>"
     >
       <div class="<?= e(implode(' ', $gridClasses)) ?>">
+        <?php $prevTier = null; ?>
         <?php foreach ($rows as $rowLabel => $seats): ?>
-          <div class="sf-seat-row">
+          <?php
+            $rowTier = $seats[0]['seat_type'] ?? 'standard';
+            $tierGapClass = ($prevTier !== null && $prevTier !== $rowTier) ? ' sf-tier-gap' : '';
+            $prevTier = $rowTier;
+          ?>
+          <div class="sf-seat-row<?= $tierGapClass ?>">
             <div class="sf-row-label"><?= e($rowLabel) ?></div>
             <div class="sf-row-seats">
               <?php foreach ($seats as $seat): ?>
                 <?php
                   $status = $seat['status'];
                   $type = $seat['seat_type'];
+                  $seatNo = (int) $seat['seat_no'];
                   $isAvailable = ($status === 'available');
                   $classes = ['sf-seat'];
                   if ($type === 'sofa') {
@@ -174,8 +185,12 @@ require __DIR__ . '/../views/header.php';
                           $classes[] = 'sf-seat-standard';
                       }
                   }
+                  // IUltra center walk path down the middle (after seat 13 on A-O, after sofa 6 on P)
+                  if ($isIUltra && (($type !== 'sofa' && $seatNo === 13) || ($type === 'sofa' && $seatNo === 6))) {
+                      $classes[] = 'sf-center-aisle';
+                  }
                   // 4DXS motion pods: wider gap after seat 4 and seat 8
-                  if ($is4DXS && in_array((int) $seat['seat_no'], [4, 8], true)) {
+                  if ($is4DXS && in_array($seatNo, [4, 8], true)) {
                       $classes[] = 'sf-pod-gap';
                   }
                 ?>

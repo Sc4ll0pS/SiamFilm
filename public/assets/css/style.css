@@ -671,6 +671,25 @@ html.sf-theme-transition .btn {
   margin-right: 1.25rem;
 }
 
+/* Tier Walkway Gaps (Standard -> VIP -> Sofa) & IUltra Center Walk Path */
+.sf-tier-gap {
+  margin-top: 1.4rem;
+}
+
+.sf-center-aisle {
+  margin-right: 1.9rem;
+}
+
+/* Greyed-out disabled inputs in Admin Showtime form (e.g. VIP & Sofa for 4DXS) */
+.sf-input-disabled,
+.form-control:disabled {
+  background-color: rgba(120, 120, 128, 0.14) !important;
+  color: var(--sf-muted) !important;
+  border-color: var(--sf-border) !important;
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
 /* Respect prefers-reduced-motion */
 @media (prefers-reduced-motion: reduce) {
   *,

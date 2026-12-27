@@ -55,6 +55,7 @@ class AdminService
         $pdo = Database::getConnection();
         return $pdo->query(
             "SELECT h.id, h.name,
+                    EXISTS(SELECT 1 FROM seats se WHERE se.hall_id = h.id AND se.seat_type = 'vip') AS has_vip,
                     EXISTS(SELECT 1 FROM seats se WHERE se.hall_id = h.id AND se.seat_type = 'sofa') AS has_sofa
              FROM halls h
              ORDER BY h.id ASC"
@@ -238,7 +239,7 @@ class AdminService
             return ['ok' => false, 'http_code' => 400, 'error' => t('admin.err_st_select')];
         }
 
-        if ($priceStandard <= 0 || $priceVip <= 0 || $priceStandard > 99999 || $priceVip > 99999 || $priceSofa < 0 || $priceSofa > 99999) {
+        if ($priceStandard <= 0 || $priceStandard > 99999 || $priceVip < 0 || $priceVip > 99999 || $priceSofa < 0 || $priceSofa > 99999) {
             return ['ok' => false, 'http_code' => 400, 'error' => t('admin.err_st_price')];
         }
 
@@ -265,10 +266,27 @@ class AdminService
                 return ['ok' => false, 'http_code' => 404, 'error' => t('admin.err_hall_nf')];
             }
 
-            // If this hall has Sofa seats (e.g. IUltra), require admin-set Sofa price > 0
-            $sofaCountStmt = $pdo->prepare("SELECT COUNT(*) FROM seats WHERE hall_id = ? AND seat_type = 'sofa'");
-            $sofaCountStmt->execute([$hallId]);
-            $hallHasSofa = ((int) $sofaCountStmt->fetchColumn() > 0);
+            // Check which seat tiers exist in this hall (e.g. 4DXS is Standard-only)
+            $tierStmt = $pdo->prepare(
+                "SELECT
+                    SUM(seat_type = 'vip') AS vip_count,
+                    SUM(seat_type = 'sofa') AS sofa_count
+                 FROM seats
+                 WHERE hall_id = ?"
+            );
+            $tierStmt->execute([$hallId]);
+            $tiers = $tierStmt->fetch();
+            $hallHasVip = ((int) ($tiers['vip_count'] ?? 0) > 0);
+            $hallHasSofa = ((int) ($tiers['sofa_count'] ?? 0) > 0);
+
+            if ($hallHasVip && $priceVip <= 0) {
+                $pdo->rollBack();
+                return ['ok' => false, 'http_code' => 400, 'error' => t('admin.err_st_price')];
+            }
+            if (!$hallHasVip) {
+                $priceVip = 0.0;
+            }
+
             if ($hallHasSofa && $priceSofa <= 0) {
                 $pdo->rollBack();
                 return ['ok' => false, 'http_code' => 400, 'error' => t('admin.err_st_sofa_price')];

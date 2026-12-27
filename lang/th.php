@@ -285,7 +285,7 @@ return [
     'admin.minute_label'      => 'นาที',
     'admin.price_std'         => 'ราคา Standard (บาท)',
     'admin.price_vip'         => 'ราคา VIP (บาท)',
-    'admin.price_sofa'        => 'ราคา Sofa คู่ (บาท — สำหรับ IUltra)',
+    'admin.price_sofa'        => 'ราคา Sofa คู่ (บาท)',
     'admin.err_st_sofa_price' => 'กรุณาระบุราคา Sofa สำหรับโรงภาพยนตร์ที่มีที่นั่ง Sofa',
     'admin.save_showtime'     => 'บันทึกรอบฉาย',
     'admin.update_showtime'   => 'บันทึกการแก้ไขรอบฉาย',

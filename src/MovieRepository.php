@@ -63,6 +63,7 @@ class MovieRepository
         $stmt = $pdo->prepare(
             "SELECT s.id, s.movie_id, s.hall_id, s.starts_at, s.ends_at,
                     s.price_standard, s.price_vip, s.price_sofa, h.name AS hall_name,
+                    EXISTS(SELECT 1 FROM seats se WHERE se.hall_id = s.hall_id AND se.seat_type = 'vip') AS has_vip,
                     EXISTS(SELECT 1 FROM seats se WHERE se.hall_id = s.hall_id AND se.seat_type = 'sofa') AS has_sofa
              FROM showtimes s
              JOIN halls h ON h.id = s.hall_id
@@ -74,6 +75,7 @@ class MovieRepository
 
         $grouped = [];
         foreach ($rows as $row) {
+            $row['has_vip'] = (bool) $row['has_vip'];
             $row['has_sofa'] = (bool) $row['has_sofa'];
             $dateKey = substr($row['starts_at'], 0, 10);
             $grouped[$dateKey][] = $row;
@@ -88,6 +90,7 @@ class MovieRepository
             "SELECT s.id, s.movie_id, s.hall_id, s.starts_at, s.ends_at,
                     s.price_standard, s.price_vip, s.price_sofa,
                     (s.starts_at <= NOW()) AS is_started,
+                    EXISTS(SELECT 1 FROM seats se WHERE se.hall_id = s.hall_id AND se.seat_type = 'vip') AS has_vip,
                     EXISTS(SELECT 1 FROM seats se WHERE se.hall_id = s.hall_id AND se.seat_type = 'sofa') AS has_sofa,
                     m.title AS movie_title, m.duration_min, m.poster_url,
                     h.name AS hall_name
@@ -106,6 +109,7 @@ class MovieRepository
         $row['movie_id'] = (int) $row['movie_id'];
         $row['hall_id'] = (int) $row['hall_id'];
         $row['is_started'] = (bool) $row['is_started'];
+        $row['has_vip'] = (bool) $row['has_vip'];
         $row['has_sofa'] = (bool) $row['has_sofa'];
         return $row;
     }

@@ -285,7 +285,7 @@ return [
     'admin.minute_label'      => 'Minute',
     'admin.price_std'         => 'Standard price (THB)',
     'admin.price_vip'         => 'VIP price (THB)',
-    'admin.price_sofa'        => 'Sofa price (THB — for IUltra)',
+    'admin.price_sofa'        => 'Sofa price (THB)',
     'admin.err_st_sofa_price' => 'Please enter a Sofa price (> 0) for halls with Sofa seats.',
     'admin.save_showtime'     => 'Save showtime',
     'admin.update_showtime'   => 'Update showtime',

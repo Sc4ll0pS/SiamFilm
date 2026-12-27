@@ -69,7 +69,9 @@ require __DIR__ . '/../views/header.php';
                   </div>
                   <div class="small text-secondary mb-3 d-flex flex-wrap gap-3">
                     <span><?= e(t('common.standard')) ?> <strong class="text-body">฿<?= number_format((float) $st['price_standard'], 0) ?></strong></span>
-                    <span><?= e(t('common.vip')) ?> <strong class="text-body">฿<?= number_format((float) $st['price_vip'], 0) ?></strong></span>
+                    <?php if ($st['has_vip']): ?>
+                      <span><?= e(t('common.vip')) ?> <strong class="text-body">฿<?= number_format((float) $st['price_vip'], 0) ?></strong></span>
+                    <?php endif; ?>
                     <?php if ($st['has_sofa']): ?>
                       <span><?= e(t('common.sofa')) ?> <strong class="text-body">฿<?= number_format((float) $st['price_sofa'], 0) ?></strong></span>
                     <?php endif; ?>

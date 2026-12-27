@@ -265,7 +265,12 @@ require __DIR__ . '/../../views/header.php';
             <select class="form-select" id="hallId" name="hall_id" required>
               <option value="">-- <?= e(t('admin.select_hall')) ?> --</option>
               <?php foreach ($halls as $h): ?>
-                <option value="<?= (int) $h['id'] ?>" <?= ((string) $h['id'] === $selectedHallId) ? 'selected' : '' ?>>
+                <option
+                  value="<?= (int) $h['id'] ?>"
+                  data-has-vip="<?= !empty($h['has_vip']) ? '1' : '0' ?>"
+                  data-has-sofa="<?= !empty($h['has_sofa']) ? '1' : '0' ?>"
+                  <?= ((string) $h['id'] === $selectedHallId) ? 'selected' : '' ?>
+                >
                   <?= e($h['name']) ?>
                 </option>
               <?php endforeach; ?>
@@ -304,7 +309,7 @@ require __DIR__ . '/../../views/header.php';
 
           <div class="col-sm-4">
             <label for="priceVip" class="form-label small text-secondary"><?= e(t('admin.price_vip')) ?></label>
-            <input type="number" step="0.01" min="1" class="form-control" id="priceVip" name="price_vip" value="<?= e($priceVip) ?>" required>
+            <input type="number" step="0.01" min="0" class="form-control" id="priceVip" name="price_vip" value="<?= e($priceVip) ?>">
           </div>
 
           <div class="col-sm-4">
@@ -394,7 +399,7 @@ require __DIR__ . '/../../views/header.php';
               <?= e(format_time($st['starts_at'])) ?>–<?= e(format_time($st['ends_at'])) ?>
             </td>
             <td class="text-end">฿<?= number_format((float) $st['price_standard'], 0) ?></td>
-            <td class="text-end">฿<?= number_format((float) $st['price_vip'], 0) ?></td>
+            <td class="text-end"><?= (float) $st['price_vip'] > 0 ? '฿' . number_format((float) $st['price_vip'], 0) : '—' ?></td>
             <td class="text-end"><?= (float) $st['price_sofa'] > 0 ? '฿' . number_format((float) $st['price_sofa'], 0) : '—' ?></td>
             <td>
               <?php if ((bool) $st['is_started']): ?>
@@ -425,5 +430,7 @@ require __DIR__ . '/../../views/header.php';
     </table>
   </div>
 </div>
+
+<script src="<?= e(base_url('assets/js/admin_showtime.js')) ?>"></script>
 
 <?php require __DIR__ . '/../../views/footer.php'; ?>

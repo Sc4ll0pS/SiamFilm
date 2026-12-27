@@ -44,7 +44,7 @@ Dockerfile สำหรับ deploy บน Railway
 3. นำเข้า (Import) ไฟล์ตามลำดับ:
    - `database/schema.sql`
    - `database/seed.sql`
-   *(หากอัปเกรดจากฐานข้อมูลเดิมที่มีอยู่แล้ว ให้รัน `database/migration_001_agreements.sql` และ `database/migration_002_halls_and_coupons.sql` โดยไม่ต้องลบข้อมูลเดิม)*
+   *(หากอัปเกรดจากฐานข้อมูลเดิมที่มีอยู่แล้ว ให้รัน `database/migration_001_agreements.sql`, `database/migration_002_halls_and_coupons.sql` และ `database/migration_003_hall_layouts.sql` โดยไม่ต้องลบข้อมูลเดิม)*
 4. คัดลอก `.env.example` เป็น `.env` แล้วตรวจสอบค่าเชื่อมต่อฐานข้อมูล:
    ```env
    DB_HOST=127.0.0.1
