@@ -33,7 +33,13 @@ if ($autoServer) {
     usleep(800000);
 }
 
-$pdo = new PDO('mysql:host=127.0.0.1;port=3306;dbname=siamfilm;charset=utf8mb4', 'root', '', [
+$dbHost = getenv('DB_HOST') ?: '127.0.0.1';
+$dbPort = getenv('DB_PORT') ?: '3306';
+$dbName = getenv('DB_NAME') ?: 'siamfilm';
+$dbUser = getenv('DB_USER') ?: 'root';
+$dbPass = getenv('DB_PASS') !== false ? (string) getenv('DB_PASS') : '';
+
+$pdo = new PDO("mysql:host={$dbHost};port={$dbPort};dbname={$dbName};charset=utf8mb4", $dbUser, $dbPass, [
     PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
     PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
 ]);
@@ -308,7 +314,7 @@ try {
         }
     }
     echo "TOTAL: " . (count($results) - $failed) . '/' . count($results) . " PASSED\n";
-    exit($failed === 0 ? 0 : 1);
+    $exitCode = ($failed === 0 ? 0 : 1);
 } finally {
     foreach ($cleanupBookings as $b) {
         $pdo->prepare('DELETE FROM booking_seats WHERE booking_id = ?')->execute([$b]);
@@ -330,3 +336,5 @@ try {
         }
     }
 }
+
+exit($exitCode ?? 1);

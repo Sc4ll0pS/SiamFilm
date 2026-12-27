@@ -71,6 +71,7 @@ CREATE TABLE IF NOT EXISTS bookings (
   ticket_code CHAR(32) NULL UNIQUE,
   used_at DATETIME NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_bookings_status_expires (status, expires_at),
   FOREIGN KEY (user_id) REFERENCES users(id),
   FOREIGN KEY (showtime_id) REFERENCES showtimes(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

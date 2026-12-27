@@ -23,14 +23,19 @@ final class SeatModel
     public function findByHallWithStatus(int $hallId, int $showtimeId): array
     {
         $stmt = $this->pdo->prepare(
-            'SELECT se.id, se.row_label, se.seat_no, se.seat_type, b.status AS booking_status
+            "SELECT se.id, se.row_label, se.seat_no, se.seat_type,
+                    CASE
+                        WHEN b.status = 'paid' THEN 'paid'
+                        WHEN b.status = 'pending' AND b.expires_at > NOW() THEN 'pending'
+                        ELSE NULL
+                    END AS booking_status
              FROM seats se
              LEFT JOIN booking_seats bs
                ON bs.seat_id = se.id AND bs.showtime_id = ?
              LEFT JOIN bookings b
                ON b.id = bs.booking_id
              WHERE se.hall_id = ?
-             ORDER BY se.row_label ASC, se.seat_no ASC'
+             ORDER BY se.row_label ASC, se.seat_no ASC"
         );
         $stmt->execute([$showtimeId, $hallId]);
         return $stmt->fetchAll();
@@ -51,7 +56,8 @@ final class SeatModel
         $stmt = $this->pdo->prepare(
             "SELECT id, seat_type
              FROM seats
-             WHERE hall_id = ? AND id IN ({$placeholders})"
+             WHERE hall_id = ? AND id IN ({$placeholders})
+             ORDER BY id ASC"
         );
         $stmt->execute(array_merge([$hallId], $seatIds));
         return $stmt->fetchAll();

@@ -22,6 +22,7 @@ final class BookingService
     public const MIN_SEATS = 1;
     public const MAX_SEATS = 6;
     public const HOLD_MINUTES = 5;
+    private const MAX_DEADLOCK_RETRIES = 3;
 
     public function __construct(
         private readonly PDO $pdo,
@@ -46,77 +47,88 @@ final class BookingService
             }
         }
         $seatIds = array_values($seatIds);
+        sort($seatIds, SORT_NUMERIC);
 
         if (count($seatIds) < self::MIN_SEATS || count($seatIds) > self::MAX_SEATS) {
             return ['ok' => false, 'http_code' => 400, 'error' => t('book.err_count')];
         }
 
-        // Release expired pending bookings before holding new seats (BR-02)
-        $this->seatService->releaseExpiredBookings();
+        return $this->runWithDeadlockRetry(function () use ($userId, $showtimeId, $seatIds): array {
+            $cutoff = $this->bookings->currentTimestamp();
+            $this->pdo->beginTransaction();
 
-        $this->pdo->beginTransaction();
-        try {
-            $showtime = $this->showtimes->find($showtimeId);
-            if ($showtime === null) {
-                $this->pdo->rollBack();
-                return ['ok' => false, 'http_code' => 404, 'error' => t('book.err_not_found')];
-            }
-
-            if ((bool) $showtime['is_started']) {
-                $this->pdo->rollBack();
-                return ['ok' => false, 'http_code' => 400, 'error' => t('book.err_started')];
-            }
-
-            $foundSeats = $this->seats->findInHallByIds((int) $showtime['hall_id'], $seatIds);
-            if (count($foundSeats) !== count($seatIds)) {
-                $this->pdo->rollBack();
-                return ['ok' => false, 'http_code' => 400, 'error' => t('book.err_hall_mismatch')];
-            }
-
-            // Calculate prices strictly on the server (BR-03)
-            $priceStandard = (float) $showtime['price_standard'];
-            $priceVip = (float) $showtime['price_vip'];
-            $priceSofa = (float) $showtime['price_sofa'];
-            $seatPriceList = [];
-            $total = 0.0;
-
-            foreach ($foundSeats as $seat) {
-                if ($seat['seat_type'] === 'sofa') {
-                    $price = $priceSofa;
-                } elseif ($seat['seat_type'] === 'vip') {
-                    $price = $priceVip;
-                } else {
-                    $price = $priceStandard;
+            try {
+                $showtime = $this->showtimes->find($showtimeId);
+                if ($showtime === null) {
+                    $this->pdo->rollBack();
+                    return ['ok' => false, 'http_code' => 404, 'error' => t('book.err_not_found')];
                 }
-                $seatPriceList[] = ['seat_id' => (int) $seat['id'], 'price' => $price];
-                $total += $price;
-            }
 
-            $bookingId = $this->bookings->createPending($userId, $showtimeId, $total, $total);
+                if ((bool) $showtime['is_started']) {
+                    $this->pdo->rollBack();
+                    return ['ok' => false, 'http_code' => 400, 'error' => t('book.err_started')];
+                }
 
-            foreach ($seatPriceList as $item) {
-                $this->bookings->insertSeat($bookingId, $showtimeId, $item['seat_id'], $item['price']);
-            }
+                $foundSeats = $this->seats->findInHallByIds((int) $showtime['hall_id'], $seatIds);
+                if (count($foundSeats) !== count($seatIds)) {
+                    $this->pdo->rollBack();
+                    return ['ok' => false, 'http_code' => 400, 'error' => t('book.err_hall_mismatch')];
+                }
 
-            $this->pdo->commit();
-            return ['ok' => true, 'http_code' => 201, 'booking_id' => $bookingId];
-        } catch (PDOException $e) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
-            }
+                // Targeted cleanup: release only expired (or orphaned expired) holds on the requested seats (BR-02)
+                $expiredBookingIds = $this->bookings->findExpiredCandidateIdsForSeats($showtimeId, $seatIds, $cutoff);
+                if ($expiredBookingIds !== []) {
+                    $this->bookings->releaseExpiredBookingsByIds($expiredBookingIds, $cutoff);
+                }
 
-            $driverCode = (int) ($e->errorInfo[1] ?? 0);
-            if ($e->getCode() === '23000' || $driverCode === 1062) {
-                return ['ok' => false, 'http_code' => 409, 'error' => t('book.err_unavailable')];
-            }
+                // Calculate prices strictly on the server (BR-03)
+                $priceStandard = (float) $showtime['price_standard'];
+                $priceVip = (float) $showtime['price_vip'];
+                $priceSofa = (float) $showtime['price_sofa'];
+                $seatPriceList = [];
+                $total = 0.0;
 
-            throw $e;
-        } catch (Throwable $e) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
+                foreach ($foundSeats as $seat) {
+                    if ($seat['seat_type'] === 'sofa') {
+                        $price = $priceSofa;
+                    } elseif ($seat['seat_type'] === 'vip') {
+                        $price = $priceVip;
+                    } else {
+                        $price = $priceStandard;
+                    }
+                    $seatPriceList[] = ['seat_id' => (int) $seat['id'], 'price' => $price];
+                    $total += $price;
+                }
+
+                // Deterministic ascending seat_id insertion order prevents cross-seat deadlocks
+                usort($seatPriceList, static fn (array $a, array $b): int => $a['seat_id'] <=> $b['seat_id']);
+
+                $bookingId = $this->bookings->createPending($userId, $showtimeId, $total, $total);
+
+                foreach ($seatPriceList as $item) {
+                    $this->bookings->insertSeat($bookingId, $showtimeId, $item['seat_id'], $item['price']);
+                }
+
+                $this->pdo->commit();
+                return ['ok' => true, 'http_code' => 201, 'booking_id' => $bookingId];
+            } catch (PDOException $e) {
+                if ($this->pdo->inTransaction()) {
+                    $this->pdo->rollBack();
+                }
+
+                $driverCode = (int) ($e->errorInfo[1] ?? 0);
+                if ($e->getCode() === '23000' || $driverCode === 1062) {
+                    return ['ok' => false, 'http_code' => 409, 'error' => t('book.err_unavailable')];
+                }
+
+                throw $e;
+            } catch (Throwable $e) {
+                if ($this->pdo->inTransaction()) {
+                    $this->pdo->rollBack();
+                }
+                throw $e;
             }
-            throw $e;
-        }
+        });
     }
 
     /**
@@ -124,8 +136,6 @@ final class BookingService
      */
     public function getBookingForUser(int $bookingId, int $userId): array
     {
-        $this->seatService->releaseExpiredBookings();
-
         $booking = $this->bookings->findWithDetails($bookingId);
         if ($booking === null) {
             return ['status' => 'not_found'];
@@ -133,6 +143,11 @@ final class BookingService
 
         if ((int) $booking['user_id'] !== $userId) {
             return ['status' => 'forbidden'];
+        }
+
+        if ($booking['status'] === 'pending' && (bool) $booking['is_expired']) {
+            $this->expireBookingIdsInTransaction([$bookingId]);
+            $booking = $this->bookings->findWithDetails($bookingId) ?? $booking;
         }
 
         $seats = $this->bookings->findSeats($bookingId);
@@ -154,67 +169,70 @@ final class BookingService
     public function applyCoupon(int $bookingId, int $userId, string $rawCode): array
     {
         $code = strtoupper(trim($rawCode));
-        $this->pdo->beginTransaction();
 
-        try {
-            $booking = $this->bookings->findForUpdate($bookingId);
-            if ($booking === null) {
-                $this->pdo->rollBack();
-                return ['ok' => false, 'http_code' => 404, 'error' => t('payment.err_not_found')];
-            }
+        return $this->runWithDeadlockRetry(function () use ($bookingId, $userId, $code): array {
+            $this->pdo->beginTransaction();
 
-            if ((int) $booking['user_id'] !== $userId) {
-                $this->pdo->rollBack();
-                return ['ok' => false, 'http_code' => 403, 'error' => t('payment.err_forbidden')];
-            }
+            try {
+                $booking = $this->bookings->findForUpdate($bookingId);
+                if ($booking === null) {
+                    $this->pdo->rollBack();
+                    return ['ok' => false, 'http_code' => 404, 'error' => t('payment.err_not_found')];
+                }
 
-            if ($booking['status'] === 'paid') {
-                $this->pdo->rollBack();
-                return ['ok' => false, 'http_code' => 409, 'error' => t('payment.err_already_paid')];
-            }
+                if ((int) $booking['user_id'] !== $userId) {
+                    $this->pdo->rollBack();
+                    return ['ok' => false, 'http_code' => 403, 'error' => t('payment.err_forbidden')];
+                }
 
-            if ($booking['status'] === 'expired' || (bool) $booking['is_expired']) {
-                if ($booking['status'] === 'pending') {
-                    $this->bookings->expireSingleBooking($bookingId);
+                if ($booking['status'] === 'paid') {
+                    $this->pdo->rollBack();
+                    return ['ok' => false, 'http_code' => 409, 'error' => t('payment.err_already_paid')];
+                }
+
+                if ($booking['status'] === 'expired' || (bool) $booking['is_expired']) {
+                    if ($booking['status'] === 'pending') {
+                        $this->bookings->expireSingleBooking($bookingId);
+                        $this->pdo->commit();
+                    } else {
+                        $this->pdo->rollBack();
+                    }
+                    return ['ok' => false, 'http_code' => 409, 'error' => t('checkout.err_expired')];
+                }
+
+                $subtotal = (float) $booking['subtotal'];
+
+                if ($code === '') {
+                    $this->bookings->updateCoupon($bookingId, $subtotal, null, 0.00, $subtotal);
                     $this->pdo->commit();
-                } else {
+                    return ['ok' => true, 'http_code' => 200, 'message' => t('checkout.coupon_removed')];
+                }
+
+                $coupon = $this->coupons->findActiveByCode($code);
+                if ($coupon === null) {
+                    $this->pdo->rollBack();
+                    return ['ok' => false, 'http_code' => 400, 'error' => t('checkout.coupon_invalid')];
+                }
+
+                $percent = (int) $coupon['discount_percent'];
+                $discount = round($subtotal * ($percent / 100), 2);
+                $finalTotal = max(0.0, round($subtotal - $discount, 2));
+
+                $this->bookings->updateCoupon($bookingId, $subtotal, $coupon['code'], $discount, $finalTotal);
+                $this->pdo->commit();
+
+                return [
+                    'ok'        => true,
+                    'http_code' => 200,
+                    'message'   => t('checkout.coupon_applied', ['code' => $coupon['code'], 'percent' => $percent]),
+                ];
+            } catch (Throwable $e) {
+                if ($this->pdo->inTransaction()) {
                     $this->pdo->rollBack();
                 }
-                return ['ok' => false, 'http_code' => 409, 'error' => t('checkout.err_expired')];
+                throw $e;
             }
-
-            $subtotal = (float) $booking['subtotal'];
-
-            if ($code === '') {
-                $this->bookings->updateCoupon($bookingId, $subtotal, null, 0.00, $subtotal);
-                $this->pdo->commit();
-                return ['ok' => true, 'http_code' => 200, 'message' => t('checkout.coupon_removed')];
-            }
-
-            $coupon = $this->coupons->findActiveByCode($code);
-            if ($coupon === null) {
-                $this->pdo->rollBack();
-                return ['ok' => false, 'http_code' => 400, 'error' => t('checkout.coupon_invalid')];
-            }
-
-            $percent = (int) $coupon['discount_percent'];
-            $discount = round($subtotal * ($percent / 100), 2);
-            $finalTotal = max(0.0, round($subtotal - $discount, 2));
-
-            $this->bookings->updateCoupon($bookingId, $subtotal, $coupon['code'], $discount, $finalTotal);
-            $this->pdo->commit();
-
-            return [
-                'ok'        => true,
-                'http_code' => 200,
-                'message'   => t('checkout.coupon_applied', ['code' => $coupon['code'], 'percent' => $percent]),
-            ];
-        } catch (Throwable $e) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
-            }
-            throw $e;
-        }
+        });
     }
 
     /**
@@ -226,43 +244,45 @@ final class BookingService
             return ['ok' => false, 'http_code' => 400, 'error' => t('checkout.err_required')];
         }
 
-        $this->pdo->beginTransaction();
-        try {
-            $booking = $this->bookings->findForUpdate($bookingId);
-            if ($booking === null) {
-                $this->pdo->rollBack();
-                return ['ok' => false, 'http_code' => 404, 'error' => t('payment.err_not_found')];
-            }
+        return $this->runWithDeadlockRetry(function () use ($bookingId, $userId): array {
+            $this->pdo->beginTransaction();
+            try {
+                $booking = $this->bookings->findForUpdate($bookingId);
+                if ($booking === null) {
+                    $this->pdo->rollBack();
+                    return ['ok' => false, 'http_code' => 404, 'error' => t('payment.err_not_found')];
+                }
 
-            if ((int) $booking['user_id'] !== $userId) {
-                $this->pdo->rollBack();
-                return ['ok' => false, 'http_code' => 403, 'error' => t('payment.err_forbidden')];
-            }
+                if ((int) $booking['user_id'] !== $userId) {
+                    $this->pdo->rollBack();
+                    return ['ok' => false, 'http_code' => 403, 'error' => t('payment.err_forbidden')];
+                }
 
-            if ($booking['status'] === 'paid') {
-                $this->pdo->rollBack();
-                return ['ok' => false, 'http_code' => 409, 'error' => t('payment.err_already_paid')];
-            }
+                if ($booking['status'] === 'paid') {
+                    $this->pdo->rollBack();
+                    return ['ok' => false, 'http_code' => 409, 'error' => t('payment.err_already_paid')];
+                }
 
-            if ($booking['status'] === 'expired' || (bool) $booking['is_expired']) {
-                if ($booking['status'] === 'pending') {
-                    $this->bookings->expireSingleBooking($bookingId);
-                    $this->pdo->commit();
-                } else {
+                if ($booking['status'] === 'expired' || (bool) $booking['is_expired']) {
+                    if ($booking['status'] === 'pending') {
+                        $this->bookings->expireSingleBooking($bookingId);
+                        $this->pdo->commit();
+                    } else {
+                        $this->pdo->rollBack();
+                    }
+                    return ['ok' => false, 'http_code' => 409, 'error' => t('checkout.err_expired')];
+                }
+
+                $this->bookings->markCheckoutAgreed($bookingId);
+                $this->pdo->commit();
+                return ['ok' => true, 'http_code' => 200];
+            } catch (Throwable $e) {
+                if ($this->pdo->inTransaction()) {
                     $this->pdo->rollBack();
                 }
-                return ['ok' => false, 'http_code' => 409, 'error' => t('checkout.err_expired')];
+                throw $e;
             }
-
-            $this->bookings->markCheckoutAgreed($bookingId);
-            $this->pdo->commit();
-            return ['ok' => true, 'http_code' => 200];
-        } catch (Throwable $e) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
-            }
-            throw $e;
-        }
+        });
     }
 
     /**
@@ -274,60 +294,62 @@ final class BookingService
             return ['ok' => false, 'http_code' => 400, 'error' => t('payment.err_invalid')];
         }
 
-        $this->pdo->beginTransaction();
-        try {
-            $booking = $this->bookings->findForUpdate($bookingId);
-            if ($booking === null) {
-                $this->pdo->rollBack();
-                return ['ok' => false, 'http_code' => 404, 'error' => t('payment.err_not_found')];
-            }
+        return $this->runWithDeadlockRetry(function () use ($bookingId, $userId, $outcome): array {
+            $this->pdo->beginTransaction();
+            try {
+                $booking = $this->bookings->findForUpdate($bookingId);
+                if ($booking === null) {
+                    $this->pdo->rollBack();
+                    return ['ok' => false, 'http_code' => 404, 'error' => t('payment.err_not_found')];
+                }
 
-            if ((int) $booking['user_id'] !== $userId) {
-                $this->pdo->rollBack();
-                return ['ok' => false, 'http_code' => 403, 'error' => t('payment.err_forbidden')];
-            }
+                if ((int) $booking['user_id'] !== $userId) {
+                    $this->pdo->rollBack();
+                    return ['ok' => false, 'http_code' => 403, 'error' => t('payment.err_forbidden')];
+                }
 
-            if ($booking['status'] === 'paid') {
-                $this->pdo->rollBack();
-                return ['ok' => false, 'http_code' => 409, 'error' => t('payment.err_already_paid')];
-            }
+                if ($booking['status'] === 'paid') {
+                    $this->pdo->rollBack();
+                    return ['ok' => false, 'http_code' => 409, 'error' => t('payment.err_already_paid')];
+                }
 
-            if ($booking['status'] === 'expired' || (bool) $booking['is_expired']) {
-                if ($booking['status'] === 'pending') {
-                    $this->bookings->expireSingleBooking($bookingId);
+                if ($booking['status'] === 'expired' || (bool) $booking['is_expired']) {
+                    if ($booking['status'] === 'pending') {
+                        $this->bookings->expireSingleBooking($bookingId);
+                        $this->pdo->commit();
+                    } else {
+                        $this->pdo->rollBack();
+                    }
+                    return ['ok' => false, 'http_code' => 409, 'error' => t('payment.err_expired')];
+                }
+
+                if ($booking['checkout_agreed_at'] === null) {
+                    $this->pdo->rollBack();
+                    return ['ok' => false, 'http_code' => 400, 'error' => t('payment.err_need_agree')];
+                }
+
+                if ($outcome === 'fail') {
                     $this->pdo->commit();
-                } else {
+                    return [
+                        'ok'        => false,
+                        'http_code' => 200,
+                        'retryable' => true,
+                        'error'     => t('payment.err_sim_fail'),
+                    ];
+                }
+
+                $ticketCode = strtoupper(bin2hex(random_bytes(16)));
+                $this->bookings->markPaid($bookingId, $ticketCode);
+                $this->pdo->commit();
+
+                return ['ok' => true, 'http_code' => 200, 'ticket_code' => $ticketCode];
+            } catch (Throwable $e) {
+                if ($this->pdo->inTransaction()) {
                     $this->pdo->rollBack();
                 }
-                return ['ok' => false, 'http_code' => 409, 'error' => t('payment.err_expired')];
+                throw $e;
             }
-
-            if ($booking['checkout_agreed_at'] === null) {
-                $this->pdo->rollBack();
-                return ['ok' => false, 'http_code' => 400, 'error' => t('payment.err_need_agree')];
-            }
-
-            if ($outcome === 'fail') {
-                $this->pdo->commit();
-                return [
-                    'ok'        => false,
-                    'http_code' => 200,
-                    'retryable' => true,
-                    'error'     => t('payment.err_sim_fail'),
-                ];
-            }
-
-            $ticketCode = strtoupper(bin2hex(random_bytes(16)));
-            $this->bookings->markPaid($bookingId, $ticketCode);
-            $this->pdo->commit();
-
-            return ['ok' => true, 'http_code' => 200, 'ticket_code' => $ticketCode];
-        } catch (Throwable $e) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
-            }
-            throw $e;
-        }
+        });
     }
 
     /**
@@ -335,7 +357,66 @@ final class BookingService
      */
     public function getUserBookings(int $userId): array
     {
-        $this->seatService->releaseExpiredBookings();
+        $cutoff = $this->bookings->currentTimestamp();
+        $expiredIds = $this->bookings->findExpiredPendingIdsByUser($userId, $cutoff);
+        if ($expiredIds !== []) {
+            $this->expireBookingIdsInTransaction($expiredIds, $cutoff);
+        }
         return $this->bookings->findByUser($userId);
+    }
+
+    /**
+     * @param int[] $bookingIds
+     */
+    private function expireBookingIdsInTransaction(array $bookingIds, ?string $cutoff = null): void
+    {
+        $this->runWithDeadlockRetry(function () use ($bookingIds, $cutoff): void {
+            $effectiveCutoff = $cutoff ?? $this->bookings->currentTimestamp();
+            $this->pdo->beginTransaction();
+            try {
+                $this->bookings->releaseExpiredBookingsByIds($bookingIds, $effectiveCutoff);
+                $this->pdo->commit();
+            } catch (Throwable $e) {
+                if ($this->pdo->inTransaction()) {
+                    $this->pdo->rollBack();
+                }
+                throw $e;
+            }
+        });
+    }
+
+    /**
+     * Execute a transactional callback with bounded retries on recoverable InnoDB deadlocks / lock waits.
+     *
+     * @template T
+     * @param callable(): T $operation
+     * @return T
+     */
+    private function runWithDeadlockRetry(callable $operation): mixed
+    {
+        $attempt = 0;
+        while (true) {
+            try {
+                return $operation();
+            } catch (PDOException $e) {
+                if ($this->pdo->inTransaction()) {
+                    $this->pdo->rollBack();
+                }
+
+                $attempt++;
+                if (!$this->isRecoverableLockError($e) || $attempt >= self::MAX_DEADLOCK_RETRIES) {
+                    throw $e;
+                }
+
+                usleep(random_int(10000, 40000));
+            }
+        }
+    }
+
+    private function isRecoverableLockError(PDOException $e): bool
+    {
+        $sqlState = (string) $e->getCode();
+        $driverCode = (int) ($e->errorInfo[1] ?? 0);
+        return $sqlState === '40001' || $driverCode === 1213 || $driverCode === 1205;
     }
 }
