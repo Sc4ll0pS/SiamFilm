@@ -2,6 +2,7 @@
 $pageTitle = $pageTitle ?? 'SiamFilm - ระบบจองตั๋วภาพยนตร์ออนไลน์';
 $currentUser = Auth::user();
 $flashes = Flash::getAll();
+$currentScript = str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? '');
 ?>
 <!doctype html>
 <html lang="th" data-bs-theme="dark">
@@ -31,21 +32,21 @@ $flashes = Flash::getAll();
     <div class="collapse navbar-collapse" id="sfNavbar">
       <ul class="navbar-nav me-auto mb-2 mb-lg-0">
         <li class="nav-item">
-          <a class="nav-link" href="<?= e(base_url('index.php')) ?>">หน้าแรก</a>
+          <a class="nav-link <?= str_ends_with($currentScript, '/index.php') && !str_contains($currentScript, '/admin/') ? 'active text-warning' : '' ?>" href="<?= e(base_url('index.php')) ?>">หน้าแรก</a>
         </li>
         <?php if ($currentUser !== null): ?>
           <li class="nav-item">
-            <a class="nav-link" href="<?= e(base_url('my_tickets.php')) ?>">ตั๋วของฉัน</a>
+            <a class="nav-link <?= str_ends_with($currentScript, '/my_tickets.php') || str_ends_with($currentScript, '/ticket.php') ? 'active text-warning' : '' ?>" href="<?= e(base_url('my_tickets.php')) ?>">ตั๋วของฉัน</a>
           </li>
         <?php endif; ?>
         <?php if (Auth::hasRole(['staff', 'admin'])): ?>
           <li class="nav-item">
-            <a class="nav-link" href="<?= e(base_url('scan.php')) ?>">สแกนตั๋ว</a>
+            <a class="nav-link <?= str_ends_with($currentScript, '/scan.php') ? 'active text-warning' : '' ?>" href="<?= e(base_url('scan.php')) ?>">สแกนตั๋ว</a>
           </li>
         <?php endif; ?>
         <?php if (Auth::hasRole('admin')): ?>
           <li class="nav-item">
-            <a class="nav-link text-warning" href="<?= e(base_url('admin/index.php')) ?>">จัดการระบบ (Admin)</a>
+            <a class="nav-link <?= str_contains($currentScript, '/admin/') ? 'active text-warning fw-semibold' : '' ?>" href="<?= e(base_url('admin/index.php')) ?>">จัดการระบบ (Admin)</a>
           </li>
         <?php endif; ?>
       </ul>

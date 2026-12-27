@@ -157,11 +157,12 @@ class AdminService
 
             if ($conflict) {
                 $pdo->rollBack();
+                $conflictDate = format_thai_date($conflict['starts_at']);
                 $conflictTime = format_time($conflict['starts_at']) . ' - ' . format_time($conflict['ends_at']);
                 return [
                     'ok'        => false,
                     'http_code' => 409,
-                    'error'     => "รอบฉายเวลาชนกันใน {$hall['name']} (ชนกับเรื่อง \"{$conflict['movie_title']}\" เวลา {$conflictTime} น.)",
+                    'error'     => "รอบฉายเวลาชนกันใน {$hall['name']} (ชนกับเรื่อง \"{$conflict['movie_title']}\" วันที่ {$conflictDate} เวลา {$conflictTime} น.)",
                 ];
             }
 

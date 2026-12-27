@@ -280,3 +280,28 @@ body {
 .sf-ticket-card {
   border-color: rgba(229, 169, 60, 0.4);
 }
+
+/* Staff QR Scanner & Print Polish */
+.sf-qr-reader {
+  max-width: 420px;
+  margin: 0 auto;
+  background-color: #0b0d12;
+}
+
+@media print {
+  .sf-navbar,
+  .sf-footer,
+  .btn,
+  a {
+    display: none !important;
+  }
+  body {
+    background: #fff !important;
+    color: #000 !important;
+  }
+  .sf-card {
+    border: 1px solid #ccc !important;
+    background: #fff !important;
+    color: #000 !important;
+  }
+}

@@ -17,7 +17,10 @@ $posterUrl = '';
 
 $selectedMovieId = '';
 $selectedHallId = '';
-$startsAtInput = date('Y-m-d\TH:i', strtotime('+2 hours'));
+$defaultTs = strtotime('+2 hours');
+$startDateInput = date('Y-m-d', $defaultTs);
+$startHourInput = date('H', $defaultTs);
+$startMinuteInput = date('i', $defaultTs);
 $priceStandard = '180';
 $priceVip = '280';
 
@@ -40,9 +43,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($action === 'add_showtime') {
         $selectedMovieId = (string) ($_POST['movie_id'] ?? '');
         $selectedHallId = (string) ($_POST['hall_id'] ?? '');
-        $startsAtInput = (string) ($_POST['starts_at'] ?? '');
         $priceStandard = (string) ($_POST['price_standard'] ?? '');
         $priceVip = (string) ($_POST['price_vip'] ?? '');
+
+        if (!empty($_POST['starts_at'])) {
+            $startsAtInput = (string) $_POST['starts_at'];
+            $parsedTs = strtotime(str_replace('T', ' ', $startsAtInput));
+            if ($parsedTs !== false) {
+                $startDateInput = date('Y-m-d', $parsedTs);
+                $startHourInput = date('H', $parsedTs);
+                $startMinuteInput = date('i', $parsedTs);
+            }
+        } else {
+            $startDateInput = trim((string) ($_POST['start_date'] ?? ''));
+            $startHourInput = str_pad(trim((string) ($_POST['start_hour'] ?? '00')), 2, '0', STR_PAD_LEFT);
+            $startMinuteInput = str_pad(trim((string) ($_POST['start_minute'] ?? '00')), 2, '0', STR_PAD_LEFT);
+            $startsAtInput = "{$startDateInput} {$startHourInput}:{$startMinuteInput}:00";
+        }
 
         $res = AdminService::addShowtime(
             (int) $selectedMovieId,
@@ -152,9 +169,29 @@ require __DIR__ . '/../../views/header.php';
             </select>
           </div>
 
-          <div class="col-12">
-            <label for="startsAt" class="form-label">วันและเวลาเริ่มฉาย (เวลาไทย)</label>
-            <input type="datetime-local" class="form-control" id="startsAt" name="starts_at" value="<?= e($startsAtInput) ?>" required>
+          <div class="col-md-6">
+            <label for="startDate" class="form-label">วันที่ฉาย</label>
+            <input type="date" class="form-control" id="startDate" name="start_date" value="<?= e($startDateInput) ?>" required>
+          </div>
+
+          <div class="col-6 col-md-3">
+            <label for="startHour" class="form-label">ชั่วโมง (24 ชม.)</label>
+            <select class="form-select" id="startHour" name="start_hour" required>
+              <?php for ($h = 0; $h <= 23; $h++): ?>
+                <?php $hh = str_pad((string) $h, 2, '0', STR_PAD_LEFT); ?>
+                <option value="<?= $hh ?>" <?= ($hh === $startHourInput) ? 'selected' : '' ?>><?= $hh ?> น.</option>
+              <?php endfor; ?>
+            </select>
+          </div>
+
+          <div class="col-6 col-md-3">
+            <label for="startMinute" class="form-label">นาที</label>
+            <select class="form-select" id="startMinute" name="start_minute" required>
+              <?php for ($m = 0; $m <= 59; $m++): ?>
+                <?php $mm = str_pad((string) $m, 2, '0', STR_PAD_LEFT); ?>
+                <option value="<?= $mm ?>" <?= ($mm === $startMinuteInput) ? 'selected' : '' ?>><?= $mm ?></option>
+              <?php endfor; ?>
+            </select>
           </div>
 
           <div class="col-sm-6">
