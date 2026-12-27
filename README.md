@@ -44,6 +44,7 @@ Dockerfile สำหรับ deploy บน Railway
 3. นำเข้า (Import) ไฟล์ตามลำดับ:
    - `database/schema.sql`
    - `database/seed.sql`
+   *(หากอัปเกรดจากฐานข้อมูลเดิมที่มีอยู่แล้ว ให้รันเฉพาะ `database/migration_001_agreements.sql` โดยไม่ต้องลบข้อมูลเดิม)*
 4. คัดลอก `.env.example` เป็น `.env` แล้วตรวจสอบค่าเชื่อมต่อฐานข้อมูล:
    ```env
    DB_HOST=127.0.0.1
@@ -53,12 +54,12 @@ Dockerfile สำหรับ deploy บน Railway
    DB_PASS=
    ```
 5. เลือกวิธีรันอย่างใดอย่างหนึ่ง:
-   - **วิธีที่ 1 (แนะนำ):** เปิด Terminal ในโฟลเดอร์โปรเจกต์แล้วรัน:
+   - **วิธีที่ 1 (แนะนำ):** เปิด Terminal ในโฟลเดอร์โปรเจกต์แล้วรัน (ใช้ `public/router.php` เพื่อรองรับ URL `/th/...` และ `/en/...`):
      ```powershell
-     C:\xampp\php\php.exe -S localhost:8000 -t public
+     C:\xampp\php\php.exe -S localhost:8000 -t public public/router.php
      ```
-     จากนั้นเปิดเบราว์เซอร์ไปที่ `http://localhost:8000`
-   - **วิธีที่ 2:** วางโฟลเดอร์โปรเจกต์ไว้ใน `C:\xampp\htdocs\SiamFilm` แล้วเปิด `http://localhost/SiamFilm/public/`
+     จากนั้นเปิดเบราว์เซอร์ไปที่ `http://localhost:8000` (ระบบจะ redirect ไป `/th/` อัตโนมัติ และสลับเป็น `/en/` ได้จากแถบด้านบน)
+   - **วิธีที่ 2:** วางโฟลเดอร์โปรเจกต์ไว้ใน `C:\xampp\htdocs\SiamFilm` แล้วเปิด `http://localhost/SiamFilm/public/` (Apache จะใช้ `public/.htaccess` อัตโนมัติ)
 
 ## การ Deploy บน Railway
 1. Push โค้ดขึ้น GitHub repository

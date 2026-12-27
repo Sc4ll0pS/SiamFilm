@@ -5,7 +5,6 @@ declare(strict_types=1);
 /**
  * Admin operations: add, edit, and delete movies and showtimes
  * with transactional hall overlap protection.
- * Implements FR-10 (Must) and FR-11 (Should).
  */
 class AdminService
 {
@@ -79,8 +78,6 @@ class AdminService
     }
 
     /**
-     * Validate movie fields.
-     *
      * @return array{ok: bool, title?: string, duration_min?: int, poster_url?: string, error?: string}
      */
     private static function validateMovieInput(string $title, int $durationMin, string $posterUrl): array
@@ -89,21 +86,21 @@ class AdminService
         $posterUrl = trim($posterUrl);
 
         if ($title === '' || mb_strlen($title) > 200) {
-            return ['ok' => false, 'error' => 'กรุณากรอกชื่อภาพยนตร์ (ไม่เกิน 200 ตัวอักษร)'];
+            return ['ok' => false, 'error' => t('admin.err_movie_title')];
         }
 
         if ($durationMin < 1 || $durationMin > 600) {
-            return ['ok' => false, 'error' => 'ความยาวภาพยนตร์ต้องอยู่ระหว่าง 1 ถึง 600 นาที'];
+            return ['ok' => false, 'error' => t('admin.err_duration')];
         }
 
         if ($posterUrl !== '') {
             if (strlen($posterUrl) > 500) {
-                return ['ok' => false, 'error' => 'ลิงก์โปสเตอร์ยาวเกิน 500 ตัวอักษร'];
+                return ['ok' => false, 'error' => t('admin.err_poster_len')];
             }
             $isHttp = str_starts_with($posterUrl, 'http://') || str_starts_with($posterUrl, 'https://');
             $isLocalAsset = str_starts_with($posterUrl, 'assets/');
             if (!$isHttp && !$isLocalAsset) {
-                return ['ok' => false, 'error' => 'ลิงก์โปสเตอร์ต้องขึ้นต้นด้วย https://, http:// หรือ assets/'];
+                return ['ok' => false, 'error' => t('admin.err_poster_scheme')];
             }
         } else {
             $posterUrl = 'assets/img/poster-1.svg';
@@ -118,8 +115,6 @@ class AdminService
     }
 
     /**
-     * Add a new movie (FR-10).
-     *
      * @return array{ok: bool, movie_id?: int, error?: string}
      */
     public static function addMovie(string $title, int $durationMin, string $posterUrl): array
@@ -137,14 +132,12 @@ class AdminService
     }
 
     /**
-     * Update an existing movie.
-     *
      * @return array{ok: bool, http_code: int, error?: string}
      */
     public static function updateMovie(int $movieId, string $title, int $durationMin, string $posterUrl): array
     {
         if ($movieId <= 0) {
-            return ['ok' => false, 'http_code' => 400, 'error' => 'รหัสภาพยนตร์ไม่ถูกต้อง'];
+            return ['ok' => false, 'http_code' => 400, 'error' => t('admin.err_movie_nf')];
         }
 
         $v = self::validateMovieInput($title, $durationMin, $posterUrl);
@@ -156,7 +149,7 @@ class AdminService
         $check = $pdo->prepare('SELECT id FROM movies WHERE id = ? LIMIT 1');
         $check->execute([$movieId]);
         if (!$check->fetch()) {
-            return ['ok' => false, 'http_code' => 404, 'error' => 'ไม่พบภาพยนตร์ที่ต้องการแก้ไข'];
+            return ['ok' => false, 'http_code' => 404, 'error' => t('admin.err_movie_nf')];
         }
 
         $stmt = $pdo->prepare('UPDATE movies SET title = ?, duration_min = ?, poster_url = ? WHERE id = ?');
@@ -166,14 +159,12 @@ class AdminService
     }
 
     /**
-     * Delete a movie (blocked if it still has showtimes).
-     *
      * @return array{ok: bool, http_code: int, error?: string}
      */
     public static function deleteMovie(int $movieId): array
     {
         if ($movieId <= 0) {
-            return ['ok' => false, 'http_code' => 400, 'error' => 'รหัสภาพยนตร์ไม่ถูกต้อง'];
+            return ['ok' => false, 'http_code' => 400, 'error' => t('admin.err_movie_nf')];
         }
 
         $pdo = Database::getConnection();
@@ -181,26 +172,20 @@ class AdminService
         $countStmt = $pdo->prepare('SELECT COUNT(*) FROM showtimes WHERE movie_id = ?');
         $countStmt->execute([$movieId]);
         if ((int) $countStmt->fetchColumn() > 0) {
-            return [
-                'ok'        => false,
-                'http_code' => 409,
-                'error'     => 'ไม่สามารถลบภาพยนตร์นี้ได้ เนื่องจากยังมีรอบฉายที่เชื่อมโยงอยู่ กรุณาลบรอบฉายของภาพยนตร์นี้ก่อน',
-            ];
+            return ['ok' => false, 'http_code' => 409, 'error' => t('admin.err_movie_has_st')];
         }
 
         $stmt = $pdo->prepare('DELETE FROM movies WHERE id = ?');
         $stmt->execute([$movieId]);
 
         if ($stmt->rowCount() === 0) {
-            return ['ok' => false, 'http_code' => 404, 'error' => 'ไม่พบภาพยนตร์ที่ต้องการลบ'];
+            return ['ok' => false, 'http_code' => 404, 'error' => t('admin.err_movie_nf')];
         }
 
         return ['ok' => true, 'http_code' => 200];
     }
 
     /**
-     * Add a new showtime with transactional hall lock & overlap check (FR-10 + FR-11).
-     *
      * @return array{ok: bool, http_code: int, showtime_id?: int, error?: string}
      */
     public static function addShowtime(
@@ -214,8 +199,6 @@ class AdminService
     }
 
     /**
-     * Update an existing showtime with transactional hall lock & overlap check.
-     *
      * @return array{ok: bool, http_code: int, showtime_id?: int, error?: string}
      */
     public static function updateShowtime(
@@ -227,14 +210,12 @@ class AdminService
         float $priceVip
     ): array {
         if ($showtimeId <= 0) {
-            return ['ok' => false, 'http_code' => 400, 'error' => 'รหัสรอบฉายไม่ถูกต้อง'];
+            return ['ok' => false, 'http_code' => 400, 'error' => t('admin.err_st_nf')];
         }
         return self::saveShowtime($showtimeId, $movieId, $hallId, $startsAtInput, $priceStandard, $priceVip);
     }
 
     /**
-     * Shared transactional insert/update logic for showtimes with hall row lock & overlap check.
-     *
      * @return array{ok: bool, http_code: int, showtime_id?: int, error?: string}
      */
     private static function saveShowtime(
@@ -246,11 +227,11 @@ class AdminService
         float $priceVip
     ): array {
         if ($movieId <= 0 || $hallId <= 0) {
-            return ['ok' => false, 'http_code' => 400, 'error' => 'กรุณาเลือกภาพยนตร์และโรงภาพยนตร์'];
+            return ['ok' => false, 'http_code' => 400, 'error' => t('admin.err_st_select')];
         }
 
         if ($priceStandard <= 0 || $priceVip <= 0 || $priceStandard > 99999 || $priceVip > 99999) {
-            return ['ok' => false, 'http_code' => 400, 'error' => 'กรุณาระบุราคาที่นั่ง Standard และ VIP ให้ถูกต้อง'];
+            return ['ok' => false, 'http_code' => 400, 'error' => t('admin.err_st_price')];
         }
 
         $normalized = str_replace('T', ' ', trim($startsAtInput));
@@ -260,24 +241,22 @@ class AdminService
         $tz = new DateTimeZone('Asia/Bangkok');
         $startDt = DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $normalized, $tz);
         if (!$startDt || $startDt->format('Y-m-d H:i:s') !== $normalized) {
-            return ['ok' => false, 'http_code' => 400, 'error' => 'รูปแบบวันและเวลาเริ่มฉายไม่ถูกต้อง'];
+            return ['ok' => false, 'http_code' => 400, 'error' => t('admin.err_st_datetime')];
         }
 
         $pdo = Database::getConnection();
         $pdo->beginTransaction();
 
         try {
-            // Lock target hall row inside the transaction to prevent overlap races (FR-11)
             $hallStmt = $pdo->prepare('SELECT id, name FROM halls WHERE id = ? FOR UPDATE');
             $hallStmt->execute([$hallId]);
             $hall = $hallStmt->fetch();
 
             if (!$hall) {
                 $pdo->rollBack();
-                return ['ok' => false, 'http_code' => 404, 'error' => 'ไม่พบโรงภาพยนตร์ที่เลือก'];
+                return ['ok' => false, 'http_code' => 404, 'error' => t('admin.err_hall_nf')];
             }
 
-            // If editing, verify existing showtime and prevent changing hall when bookings exist
             if ($showtimeId !== null) {
                 $curStmt = $pdo->prepare('SELECT id, hall_id FROM showtimes WHERE id = ? LIMIT 1');
                 $curStmt->execute([$showtimeId]);
@@ -285,7 +264,7 @@ class AdminService
 
                 if (!$current) {
                     $pdo->rollBack();
-                    return ['ok' => false, 'http_code' => 404, 'error' => 'ไม่พบรอบฉายที่ต้องการแก้ไข'];
+                    return ['ok' => false, 'http_code' => 404, 'error' => t('admin.err_st_nf')];
                 }
 
                 if ((int) $current['hall_id'] !== $hallId) {
@@ -293,11 +272,7 @@ class AdminService
                     $bkStmt->execute([$showtimeId]);
                     if ((int) $bkStmt->fetchColumn() > 0) {
                         $pdo->rollBack();
-                        return [
-                            'ok'        => false,
-                            'http_code' => 409,
-                            'error'     => 'ไม่สามารถเปลี่ยนโรงภาพยนตร์ของรอบที่มีการจองแล้วได้',
-                        ];
+                        return ['ok' => false, 'http_code' => 409, 'error' => t('admin.err_st_hall_lock')];
                     }
                 }
             }
@@ -308,14 +283,13 @@ class AdminService
 
             if (!$movie) {
                 $pdo->rollBack();
-                return ['ok' => false, 'http_code' => 404, 'error' => 'ไม่พบภาพยนตร์ที่เลือก'];
+                return ['ok' => false, 'http_code' => 404, 'error' => t('admin.err_movie_nf')];
             }
 
             $endDt = $startDt->modify('+' . (int) $movie['duration_min'] . ' minutes');
             $newStart = $startDt->format('Y-m-d H:i:s');
             $newEnd = $endDt->format('Y-m-d H:i:s');
 
-            // Overlap check: starts_at < :new_end AND ends_at > :new_start (FR-11 / AC-19)
             if ($showtimeId !== null) {
                 $overlapStmt = $pdo->prepare(
                     'SELECT s.id, s.starts_at, s.ends_at, m.title AS movie_title
@@ -349,7 +323,12 @@ class AdminService
                 return [
                     'ok'        => false,
                     'http_code' => 409,
-                    'error'     => "รอบฉายเวลาชนกันใน {$hall['name']} (ชนกับเรื่อง \"{$conflict['movie_title']}\" วันที่ {$conflictDate} เวลา {$conflictTime} น.)",
+                    'error'     => t('admin.err_st_overlap', [
+                        'hall'  => $hall['name'],
+                        'movie' => $conflict['movie_title'],
+                        'date'  => $conflictDate,
+                        'time'  => $conflictTime,
+                    ]),
                 ];
             }
 
@@ -374,11 +353,7 @@ class AdminService
 
             $pdo->commit();
 
-            return [
-                'ok'          => true,
-                'http_code'   => $httpCode,
-                'showtime_id' => $savedId,
-            ];
+            return ['ok' => true, 'http_code' => $httpCode, 'showtime_id' => $savedId];
         } catch (Throwable $e) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
@@ -388,14 +363,12 @@ class AdminService
     }
 
     /**
-     * Delete a showtime (blocked if it has any bookings).
-     *
      * @return array{ok: bool, http_code: int, error?: string}
      */
     public static function deleteShowtime(int $showtimeId): array
     {
         if ($showtimeId <= 0) {
-            return ['ok' => false, 'http_code' => 400, 'error' => 'รหัสรอบฉายไม่ถูกต้อง'];
+            return ['ok' => false, 'http_code' => 400, 'error' => t('admin.err_st_nf')];
         }
 
         $pdo = Database::getConnection();
@@ -403,18 +376,14 @@ class AdminService
         $bkStmt = $pdo->prepare('SELECT COUNT(*) FROM bookings WHERE showtime_id = ?');
         $bkStmt->execute([$showtimeId]);
         if ((int) $bkStmt->fetchColumn() > 0) {
-            return [
-                'ok'        => false,
-                'http_code' => 409,
-                'error'     => 'ไม่สามารถลบรอบฉายนี้ได้ เนื่องจากมีประวัติการจองตั๋วแล้ว',
-            ];
+            return ['ok' => false, 'http_code' => 409, 'error' => t('admin.err_st_has_bk')];
         }
 
         $stmt = $pdo->prepare('DELETE FROM showtimes WHERE id = ?');
         $stmt->execute([$showtimeId]);
 
         if ($stmt->rowCount() === 0) {
-            return ['ok' => false, 'http_code' => 404, 'error' => 'ไม่พบรอบฉายที่ต้องการลบ'];
+            return ['ok' => false, 'http_code' => 404, 'error' => t('admin.err_st_nf')];
         }
 
         return ['ok' => true, 'http_code' => 200];

@@ -1,0 +1,9 @@
+RewriteEngine On
+
+# Serve existing static files directly (CSS, JS, images, fonts)
+RewriteCond %{REQUEST_FILENAME} -f
+RewriteCond %{REQUEST_URI} !\.(php)$ [NC]
+RewriteRule ^ - [L]
+
+# Route all application requests through router.php
+RewriteRule ^ router.php [QSA,L]

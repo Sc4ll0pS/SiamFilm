@@ -11,8 +11,9 @@
 
   if (!form || !resultBox) return;
 
-  const apiUrl = form.dataset.apiUrl || '';
-  const csrfToken = form.dataset.csrfToken || '';
+  const ds = form.dataset;
+  const apiUrl = ds.apiUrl || '';
+  const csrfToken = ds.csrfToken || '';
 
   let html5QrCode = null;
   let isScanning = false;
@@ -33,16 +34,16 @@
 
     let badgeClass = 'text-bg-danger';
     let borderClass = 'border-danger';
-    let title = 'ไม่สามารถใช้ตั๋วได้';
+    let title = ds.invalidTitle || 'Invalid';
 
     if (data.ok) {
       badgeClass = 'text-bg-success';
       borderClass = 'border-success';
-      title = 'ตรวจตั๋วผ่าน';
+      title = ds.validTitle || 'Valid';
     } else if (data.state === 'already_used') {
       badgeClass = 'text-bg-warning';
       borderClass = 'border-warning';
-      title = 'ตั๋วถูกใช้ไปแล้ว';
+      title = ds.usedTitle || 'Already Used';
     }
 
     resultBox.classList.add(borderClass);
@@ -51,23 +52,23 @@
     if (data.ticket) {
       const t = data.ticket;
       detailsHtml = `
-        <hr class="border-secondary opacity-25 my-3">
+        <hr class="my-3">
         <div class="row g-2 small">
-          <div class="col-sm-6"><span class="text-secondary">ภาพยนตร์:</span> <strong>${escapeHtml(t.movie_title)}</strong></div>
-          <div class="col-sm-6"><span class="text-secondary">โรง:</span> <strong>${escapeHtml(t.hall_name)}</strong></div>
-          <div class="col-sm-6"><span class="text-secondary">ที่นั่ง:</span> <strong class="text-warning">${escapeHtml(t.seat_labels || '-')}</strong></div>
-          <div class="col-sm-6"><span class="text-secondary">ผู้จอง:</span> <strong>${escapeHtml(t.customer_name)}</strong></div>
-          <div class="col-sm-6"><span class="text-secondary">รอบฉาย:</span> ${escapeHtml(t.starts_at)}</div>
-          <div class="col-sm-6"><span class="text-secondary">รหัสตั๋ว:</span> <span class="font-monospace">${escapeHtml(t.ticket_code)}</span></div>
+          <div class="col-sm-6"><span class="text-secondary">${escapeHtml(ds.lblMovie)}:</span> <strong>${escapeHtml(t.movie_title)}</strong></div>
+          <div class="col-sm-6"><span class="text-secondary">${escapeHtml(ds.lblHall)}:</span> <strong>${escapeHtml(t.hall_name)}</strong></div>
+          <div class="col-sm-6"><span class="text-secondary">${escapeHtml(ds.lblSeats)}:</span> <strong>${escapeHtml(t.seat_labels || '-')}</strong></div>
+          <div class="col-sm-6"><span class="text-secondary">${escapeHtml(ds.lblCustomer)}:</span> <strong>${escapeHtml(t.customer_name)}</strong></div>
+          <div class="col-sm-6"><span class="text-secondary">${escapeHtml(ds.lblShowtime)}:</span> ${escapeHtml(t.starts_at)}</div>
+          <div class="col-sm-6"><span class="text-secondary">${escapeHtml(ds.lblCode)}:</span> <span class="font-monospace">${escapeHtml(t.ticket_code)}</span></div>
         </div>
       `;
     }
 
     resultBox.innerHTML = `
-      <div class="d-flex align-items-center gap-2 mb-2">
-        <span class="badge ${badgeClass} fs-6">${escapeHtml(title)}</span>
+      <div class="mb-2">
+        <span class="badge ${badgeClass} rounded-pill px-3 py-2">${escapeHtml(title)}</span>
       </div>
-      <div class="fw-semibold">${escapeHtml(data.message || data.error || 'เกิดข้อผิดพลาด')}</div>
+      <div class="fw-medium">${escapeHtml(data.message || data.error || '')}</div>
       ${detailsHtml}
     `;
   }
@@ -94,7 +95,7 @@
       const data = await res.json();
       renderResult(data);
     } catch (err) {
-      renderResult({ ok: false, message: 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ตรวจตั๋วได้' });
+      renderResult({ ok: false, message: ds.networkErr || 'Network error' });
     }
   }
 
@@ -106,7 +107,7 @@
   if (startBtn && stopBtn) {
     startBtn.addEventListener('click', async () => {
       if (typeof Html5Qrcode === 'undefined') {
-        cameraStatus.textContent = 'ไม่สามารถโหลดไลบรารีสแกนกล้องได้ กรุณากรอกรหัสตั๋วด้วยตนเอง';
+        cameraStatus.textContent = cameraStatus.dataset.errorText || '';
         return;
       }
 
@@ -117,9 +118,7 @@
           { fps: 10, qrbox: { width: 220, height: 220 } },
           (decodedText) => {
             const now = Date.now();
-            if (decodedText === lastCode && now - lastScanAt < 3000) {
-              return;
-            }
+            if (decodedText === lastCode && now - lastScanAt < 3000) return;
             lastCode = decodedText;
             lastScanAt = now;
             codeInput.value = decodedText;
@@ -130,9 +129,9 @@
         isScanning = true;
         startBtn.classList.add('d-none');
         stopBtn.classList.remove('d-none');
-        cameraStatus.textContent = 'กำลังเปิดกล้อง — นำ QR Code ของตั๋วมาจ่อหน้ากล้อง';
+        cameraStatus.textContent = cameraStatus.dataset.activeText || '';
       } catch (err) {
-        cameraStatus.textContent = 'ไม่สามารถเปิดกล้องได้ (อาจไม่มีกล้องหรือไม่ได้ใช้งานผ่าน HTTPS) กรุณาใช้ช่องกรอกรหัสตั๋วด้านล่างแทน';
+        cameraStatus.textContent = cameraStatus.dataset.errorText || '';
       }
     });
 
@@ -146,7 +145,7 @@
       }
       stopBtn.classList.add('d-none');
       startBtn.classList.remove('d-none');
-      cameraStatus.textContent = 'ปิดกล้องแล้ว';
+      cameraStatus.textContent = cameraStatus.dataset.stoppedText || '';
     });
   }
 })();

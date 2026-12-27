@@ -19,7 +19,8 @@ CREATE TABLE users (
   name VARCHAR(100) NOT NULL,
   email VARCHAR(150) NOT NULL UNIQUE,
   password_hash VARCHAR(255) NOT NULL,
-  role ENUM('customer','staff','admin') NOT NULL DEFAULT 'customer'
+  role ENUM('customer','staff','admin') NOT NULL DEFAULT 'customer',
+  terms_accepted_at DATETIME NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE movies (
@@ -63,6 +64,7 @@ CREATE TABLE bookings (
   status ENUM('pending','paid','expired') NOT NULL DEFAULT 'pending',
   total DECIMAL(10,2) NOT NULL,
   expires_at DATETIME NOT NULL,
+  checkout_agreed_at DATETIME NULL,
   paid_at DATETIME NULL,
   ticket_code CHAR(32) NULL UNIQUE,
   used_at DATETIME NULL,

@@ -8,10 +8,6 @@ declare(strict_types=1);
 class TicketScannerService
 {
     /**
-     * Atomically mark a paid, unused ticket as used.
-     * Uses: UPDATE bookings SET used_at = NOW() WHERE ticket_code = ? AND status = 'paid' AND used_at IS NULL
-     * Passes strictly when rowCount() === 1.
-     *
      * @return array{ok: bool, state: string, message: string, ticket?: array<string, mixed>}
      */
     public static function verifyAndUse(string $rawCode): array
@@ -21,7 +17,7 @@ class TicketScannerService
             return [
                 'ok'      => false,
                 'state'   => 'empty',
-                'message' => 'กรุณาสแกนหรือกรอกรหัสตั๋ว',
+                'message' => t('scan.err_empty'),
             ];
         }
 
@@ -39,18 +35,17 @@ class TicketScannerService
             return [
                 'ok'      => true,
                 'state'   => 'valid',
-                'message' => 'ตรวจตั๋วผ่าน! ยินดีต้อนรับเข้าชมภาพยนตร์',
+                'message' => t('scan.valid_msg'),
                 'ticket'  => $ticket,
             ];
         }
 
-        // Not updated: determine exact reason (already used vs not found vs unpaid)
         $existing = self::fetchTicketSummary($pdo, $code);
         if ($existing === null) {
             return [
                 'ok'      => false,
                 'state'   => 'not_found',
-                'message' => 'ไม่พบรหัสตั๋วนี้ในระบบ',
+                'message' => t('scan.err_not_found'),
             ];
         }
 
@@ -58,7 +53,7 @@ class TicketScannerService
             return [
                 'ok'      => false,
                 'state'   => 'already_used',
-                'message' => 'ตั๋วนี้ถูกใช้ไปแล้ว (เมื่อ ' . $existing['used_at'] . ')',
+                'message' => t('scan.used_msg', ['time' => $existing['used_at']]),
                 'ticket'  => $existing,
             ];
         }
@@ -66,7 +61,7 @@ class TicketScannerService
         return [
             'ok'      => false,
             'state'   => 'invalid_status',
-            'message' => 'ตั๋วนี้ไม่อยู่ในสถานะชำระเงินแล้ว',
+            'message' => t('scan.err_unpaid'),
             'ticket'  => $existing,
         ];
     }

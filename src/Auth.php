@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /**
- * Authentication and Role-Based Access Control (customer, staff, admin).
+ * Authentication, Terms of Service acceptance, and RBAC (customer, staff, admin).
  */
 class Auth
 {
@@ -32,24 +32,33 @@ class Auth
 
     /**
      * Register a new customer account.
+     * Validates Terms of Service acceptance on the server and stores terms_accepted_at (FR-15).
      *
      * @return array{ok: bool, error: ?string}
      */
-    public static function register(string $name, string $email, string $password): array
-    {
+    public static function register(
+        string $name,
+        string $email,
+        string $password,
+        bool $termsAccepted = false
+    ): array {
         $name = trim($name);
         $email = strtolower(trim($email));
 
         if ($name === '' || mb_strlen($name) > 100) {
-            return ['ok' => false, 'error' => 'กรุณากรอกชื่อ-นามสกุล (ไม่เกิน 100 ตัวอักษร)'];
+            return ['ok' => false, 'error' => t('auth.err_name')];
         }
 
         if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 150) {
-            return ['ok' => false, 'error' => 'รูปแบบอีเมลไม่ถูกต้อง'];
+            return ['ok' => false, 'error' => t('auth.err_email')];
         }
 
         if (strlen($password) < 6) {
-            return ['ok' => false, 'error' => 'รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร'];
+            return ['ok' => false, 'error' => t('auth.err_password_len')];
+        }
+
+        if (!$termsAccepted) {
+            return ['ok' => false, 'error' => t('auth.err_terms_required')];
         }
 
         $pdo = Database::getConnection();
@@ -57,13 +66,14 @@ class Auth
         $checkStmt = $pdo->prepare('SELECT id FROM users WHERE email = ? LIMIT 1');
         $checkStmt->execute([$email]);
         if ($checkStmt->fetch()) {
-            return ['ok' => false, 'error' => 'อีเมลนี้ถูกใช้งานแล้ว กรุณาใช้อีเมลอื่น'];
+            return ['ok' => false, 'error' => t('auth.err_email_taken')];
         }
 
         $hash = password_hash($password, PASSWORD_DEFAULT);
 
         $insertStmt = $pdo->prepare(
-            'INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)'
+            'INSERT INTO users (name, email, password_hash, role, terms_accepted_at)
+             VALUES (?, ?, ?, ?, NOW())'
         );
         $insertStmt->execute([$name, $email, $hash, 'customer']);
 
@@ -80,7 +90,7 @@ class Auth
         $email = strtolower(trim($email));
 
         if ($email === '' || $password === '') {
-            return ['ok' => false, 'error' => 'กรุณากรอกอีเมลและรหัสผ่าน'];
+            return ['ok' => false, 'error' => t('auth.err_empty_login')];
         }
 
         $pdo = Database::getConnection();
@@ -91,7 +101,7 @@ class Auth
         $user = $stmt->fetch();
 
         if (!$user || !password_verify($password, $user['password_hash'])) {
-            return ['ok' => false, 'error' => 'อีเมลหรือรหัสผ่านไม่ถูกต้อง'];
+            return ['ok' => false, 'error' => t('auth.err_credentials')];
         }
 
         session_regenerate_id(true);
@@ -126,15 +136,12 @@ class Auth
     public static function requireLogin(): void
     {
         if (!self::check()) {
-            Flash::set('warning', 'กรุณาเข้าสู่ระบบก่อนดำเนินการ');
-            redirect('login.php');
+            Flash::set('warning', t('error.login_required'));
+            redirect('login');
         }
     }
 
     /**
-     * Require user to be logged in AND have one of the allowed roles.
-     * Logged-in users without permission receive HTTP 403 (AC-03).
-     *
      * @param string|string[] $roles
      */
     public static function requireRole(string|array $roles, bool $jsonResponse = false): void
@@ -143,22 +150,22 @@ class Auth
             if ($jsonResponse) {
                 http_response_code(401);
                 header('Content-Type: application/json; charset=utf-8');
-                echo json_encode(['ok' => false, 'error' => 'กรุณาเข้าสู่ระบบ'], JSON_UNESCAPED_UNICODE);
+                echo json_encode(['ok' => false, 'error' => t('error.login_required')], JSON_UNESCAPED_UNICODE);
                 exit;
             }
-            Flash::set('warning', 'กรุณาเข้าสู่ระบบก่อนเข้าหน้านี้');
-            redirect('login.php');
+            Flash::set('warning', t('error.login_required'));
+            redirect('login');
         }
 
         if (!self::hasRole($roles)) {
             http_response_code(403);
             if ($jsonResponse) {
                 header('Content-Type: application/json; charset=utf-8');
-                echo json_encode(['ok' => false, 'error' => 'คุณไม่มีสิทธิ์เข้าถึงส่วนนี้'], JSON_UNESCAPED_UNICODE);
+                echo json_encode(['ok' => false, 'error' => t('error.forbidden_body')], JSON_UNESCAPED_UNICODE);
                 exit;
             }
-            $pageTitle = '403 - ไม่มีสิทธิ์เข้าถึง';
-            $errorMessage = 'บัญชีของคุณไม่มีสิทธิ์เข้าถึงหน้านี้';
+            $pageTitle = t('error.forbidden_title');
+            $errorMessage = t('error.forbidden_body');
             require __DIR__ . '/../views/error_403.php';
             exit;
         }

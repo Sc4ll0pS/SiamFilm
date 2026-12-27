@@ -1,9 +1,16 @@
 </main>
 
 <footer class="sf-footer py-4 mt-auto">
-  <div class="container text-center text-secondary small">
-    <div class="fw-semibold text-light mb-1">SiamFilm &mdash; ระบบจองตั๋วภาพยนตร์ออนไลน์</div>
-    <div>โครงงานรายวิชา 192-439 &bull; เวลาประเทศไทย (GMT+7)</div>
+  <div class="container d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2 small text-secondary">
+    <div>
+      <span class="fw-semibold text-dark"><?= e(t('brand.name')) ?></span>
+      <span class="mx-2">&middot;</span>
+      <span><?= e(t('common.timezone')) ?></span>
+    </div>
+    <div class="d-flex gap-3">
+      <a href="<?= e(lang_url('support')) ?>" class="text-secondary text-decoration-none"><?= e(t('nav.support')) ?></a>
+      <a href="<?= e(lang_url('terms')) ?>" class="text-secondary text-decoration-none"><?= e(t('nav.terms')) ?></a>
+    </div>
   </div>
 </footer>
 

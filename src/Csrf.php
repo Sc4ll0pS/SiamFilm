@@ -29,10 +29,6 @@ class Csrf
         return hash_equals($sessionToken, $submittedToken);
     }
 
-    /**
-     * Validate CSRF token from POST body or X-CSRF-Token header.
-     * Immediately rejects with HTTP 403 if invalid.
-     */
     public static function requireValid(bool $jsonResponse = false): void
     {
         $submitted = $_POST['csrf_token']
@@ -44,12 +40,12 @@ class Csrf
             if ($jsonResponse) {
                 header('Content-Type: application/json; charset=utf-8');
                 echo json_encode([
-                    'ok' => false,
-                    'error' => 'CSRF token ไม่ถูกต้อง กรุณารีเฟรชหน้าแล้วลองใหม่',
+                    'ok'    => false,
+                    'error' => t('error.csrf'),
                 ], JSON_UNESCAPED_UNICODE);
             } else {
-                $pageTitle = '403 - คำขอไม่ถูกต้อง';
-                $errorMessage = 'CSRF token ไม่ถูกต้องหรือหมดอายุ กรุณารีเฟรชหน้าแล้วลองใหม่อีกครั้ง';
+                $pageTitle = t('error.forbidden_title');
+                $errorMessage = t('error.csrf');
                 require __DIR__ . '/../views/error_403.php';
             }
             exit;

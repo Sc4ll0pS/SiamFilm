@@ -1,11 +1,12 @@
 <?php
-$pageTitle = $pageTitle ?? 'SiamFilm - ระบบจองตั๋วภาพยนตร์ออนไลน์';
+$activeLang = Lang::current();
+$pageTitle = $pageTitle ?? t('home.title');
 $currentUser = Auth::user();
 $flashes = Flash::getAll();
-$currentScript = str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? '');
+$route = (string) ($GLOBALS['SIAMFILM_ROUTE'] ?? '');
 ?>
 <!doctype html>
-<html lang="th" data-bs-theme="dark">
+<html lang="<?= e($activeLang) ?>">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -18,62 +19,67 @@ $currentScript = str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? '');
 </head>
 <body class="d-flex flex-column min-vh-100">
 
-<nav class="navbar navbar-expand-lg navbar-dark sf-navbar sticky-top">
+<nav class="navbar navbar-expand-lg sf-navbar sticky-top py-2">
   <div class="container">
-    <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="<?= e(base_url('index.php')) ?>">
-      <span class="sf-logo-badge">SF</span>
-      <span class="sf-brand-text">SiamFilm</span>
-    </a>
+    <a class="sf-brand me-4" href="<?= e(lang_url('')) ?>"><?= e(t('brand.name')) ?></a>
 
-    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#sfNavbar" aria-controls="sfNavbar" aria-expanded="false" aria-label="สลับเมนู">
+    <button class="navbar-toggler border-0 shadow-none" type="button" data-bs-toggle="collapse" data-bs-target="#sfNavbar" aria-controls="sfNavbar" aria-expanded="false" aria-label="<?= e(t('nav.toggle')) ?>">
       <span class="navbar-toggler-icon"></span>
     </button>
 
     <div class="collapse navbar-collapse" id="sfNavbar">
-      <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+      <ul class="navbar-nav me-auto mb-2 mb-lg-0 gap-lg-2">
         <li class="nav-item">
-          <a class="nav-link <?= str_ends_with($currentScript, '/index.php') && !str_contains($currentScript, '/admin/') ? 'active text-warning' : '' ?>" href="<?= e(base_url('index.php')) ?>">หน้าแรก</a>
+          <a class="nav-link sf-nav-link <?= ($route === '' || $route === 'index.php') ? 'active' : '' ?>" href="<?= e(lang_url('')) ?>"><?= e(t('nav.home')) ?></a>
         </li>
         <?php if ($currentUser !== null): ?>
           <li class="nav-item">
-            <a class="nav-link <?= str_ends_with($currentScript, '/my_tickets.php') || str_ends_with($currentScript, '/ticket.php') ? 'active text-warning' : '' ?>" href="<?= e(base_url('my_tickets.php')) ?>">ตั๋วของฉัน</a>
+            <a class="nav-link sf-nav-link <?= in_array($route, ['my-tickets', 'my_tickets', 'my_tickets.php', 'ticket', 'ticket.php'], true) ? 'active' : '' ?>" href="<?= e(lang_url('my-tickets')) ?>"><?= e(t('nav.my_tickets')) ?></a>
           </li>
         <?php endif; ?>
         <?php if (Auth::hasRole(['staff', 'admin'])): ?>
           <li class="nav-item">
-            <a class="nav-link <?= str_ends_with($currentScript, '/scan.php') ? 'active text-warning' : '' ?>" href="<?= e(base_url('scan.php')) ?>">สแกนตั๋ว</a>
+            <a class="nav-link sf-nav-link <?= in_array($route, ['scan', 'scan.php'], true) ? 'active' : '' ?>" href="<?= e(lang_url('scan')) ?>"><?= e(t('nav.scan')) ?></a>
           </li>
         <?php endif; ?>
         <?php if (Auth::hasRole('admin')): ?>
           <li class="nav-item">
-            <a class="nav-link <?= str_contains($currentScript, '/admin/') ? 'active text-warning fw-semibold' : '' ?>" href="<?= e(base_url('admin/index.php')) ?>">จัดการระบบ (Admin)</a>
+            <a class="nav-link sf-nav-link <?= str_starts_with($route, 'admin') ? 'active' : '' ?>" href="<?= e(lang_url('admin')) ?>"><?= e(t('nav.admin')) ?></a>
           </li>
         <?php endif; ?>
+        <li class="nav-item">
+          <a class="nav-link sf-nav-link <?= in_array($route, ['support', 'support.php'], true) ? 'active' : '' ?>" href="<?= e(lang_url('support')) ?>"><?= e(t('nav.support')) ?></a>
+        </li>
       </ul>
 
-      <div class="d-flex align-items-center gap-2 flex-wrap">
+      <div class="d-flex align-items-center gap-2 flex-wrap pt-2 pt-lg-0">
+        <!-- Language Switcher (preserves current page & query) -->
+        <div class="sf-lang-switch me-1" role="group" aria-label="Language">
+          <a href="<?= e(switch_lang_url('th')) ?>" class="<?= $activeLang === 'th' ? 'active' : '' ?>">TH</a>
+          <a href="<?= e(switch_lang_url('en')) ?>" class="<?= $activeLang === 'en' ? 'active' : '' ?>">EN</a>
+        </div>
+
         <?php if ($currentUser !== null): ?>
-          <span class="text-secondary small me-1">
+          <span class="small text-secondary me-1">
             <?= e($currentUser['name']) ?>
-            <span class="badge bg-secondary ms-1"><?= e($currentUser['role']) ?></span>
           </span>
-          <form method="post" action="<?= e(base_url('logout.php')) ?>" class="d-inline m-0">
+          <form method="post" action="<?= e(lang_url('logout')) ?>" class="d-inline m-0">
             <?= Csrf::input() ?>
-            <button type="submit" class="btn btn-outline-light btn-sm">ออกจากระบบ</button>
+            <button type="submit" class="btn btn-sf-secondary btn-sm"><?= e(t('nav.logout')) ?></button>
           </form>
         <?php else: ?>
-          <a href="<?= e(base_url('login.php')) ?>" class="btn btn-outline-light btn-sm">เข้าสู่ระบบ</a>
-          <a href="<?= e(base_url('register.php')) ?>" class="btn btn-sf-gold btn-sm">สมัครสมาชิก</a>
+          <a href="<?= e(lang_url('login')) ?>" class="btn btn-sf-secondary btn-sm"><?= e(t('nav.login')) ?></a>
+          <a href="<?= e(lang_url('register')) ?>" class="btn btn-sf-primary btn-sm"><?= e(t('nav.register')) ?></a>
         <?php endif; ?>
       </div>
     </div>
   </div>
 </nav>
 
-<main class="container py-4 flex-grow-1">
+<main class="container py-4 py-md-5 flex-grow-1 sf-main">
   <?php foreach ($flashes as $flash): ?>
-    <div class="alert alert-<?= e($flash['type']) ?> alert-dismissible fade show" role="alert">
+    <div class="alert alert-<?= e($flash['type']) ?> alert-dismissible fade show rounded-4 border-0 shadow-sm mb-4" role="alert">
       <?= e($flash['message']) ?>
-      <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="ปิด"></button>
+      <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
     </div>
   <?php endforeach; ?>

@@ -8,6 +8,9 @@ date_default_timezone_set('Asia/Bangkok');
 require_once __DIR__ . '/Env.php';
 Env::load(__DIR__ . '/../.env');
 
+require_once __DIR__ . '/Lang.php';
+Lang::init();
+
 require_once __DIR__ . '/Database.php';
 require_once __DIR__ . '/Csrf.php';
 require_once __DIR__ . '/Flash.php';
@@ -44,7 +47,27 @@ function e(?string $value): string
 }
 
 /**
- * Build a URL path that works both in XAMPP subfolders and on Railway root.
+ * Translate a key using the active language (th / en).
+ *
+ * @param array<string, string|int|float> $params
+ */
+function t(string $key, array $params = []): string
+{
+    return Lang::get($key, $params);
+}
+
+/**
+ * Return a structured translation list (e.g. FAQ or Terms sections).
+ *
+ * @return array<int, array<string, string>>
+ */
+function t_list(string $key): array
+{
+    return Lang::list($key);
+}
+
+/**
+ * Build an asset or root-relative URL (works in XAMPP subfolders, php -S, and Railway).
  */
 function base_url(string $path = ''): string
 {
@@ -69,28 +92,54 @@ function base_url(string $path = ''): string
 }
 
 /**
- * Redirect to an internal page and stop execution.
+ * Build a language-prefixed URL (/th/... or /en/...).
+ */
+function lang_url(string $path = '', ?string $lang = null): string
+{
+    $code = $lang ?? Lang::current();
+    $cleanPath = ltrim($path, '/');
+    return base_url($code . '/' . $cleanPath);
+}
+
+/**
+ * Build a URL that switches language while staying on the exact same page + query string.
+ */
+function switch_lang_url(string $targetLang): string
+{
+    $route = (string) ($GLOBALS['SIAMFILM_ROUTE'] ?? '');
+    $query = $_SERVER['QUERY_STRING'] ?? '';
+    $url = lang_url($route, $targetLang);
+    return $query !== '' ? $url . '?' . $query : $url;
+}
+
+/**
+ * Redirect to a localized internal route and stop execution.
  */
 function redirect(string $path): never
 {
-    header('Location: ' . base_url($path));
+    header('Location: ' . lang_url($path));
     exit;
 }
 
 /**
- * Format a MySQL DATETIME string as readable Thai date (e.g. 27 ธ.ค. 2569).
+ * Format a MySQL DATETIME string in the active language (Thai BE or English CE).
  */
 function format_thai_date(string $datetime): string
 {
+    $ts = strtotime($datetime);
+    if ($ts === false) {
+        return $datetime;
+    }
+
+    if (Lang::current() === 'en') {
+        return date('j M Y', $ts);
+    }
+
     $months = [
         1 => 'ม.ค.', 2 => 'ก.พ.', 3 => 'มี.ค.', 4 => 'เม.ย.',
         5 => 'พ.ค.', 6 => 'มิ.ย.', 7 => 'ก.ค.', 8 => 'ส.ค.',
         9 => 'ก.ย.', 10 => 'ต.ค.', 11 => 'พ.ย.', 12 => 'ธ.ค.',
     ];
-    $ts = strtotime($datetime);
-    if ($ts === false) {
-        return $datetime;
-    }
     $day = (int) date('j', $ts);
     $month = $months[(int) date('n', $ts)] ?? '';
     $yearBE = (int) date('Y', $ts) + 543;

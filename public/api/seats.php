@@ -9,7 +9,7 @@ header('Content-Type: application/json; charset=utf-8');
 $showtimeId = filter_input(INPUT_GET, 'showtime_id', FILTER_VALIDATE_INT);
 if (!$showtimeId || $showtimeId <= 0) {
     http_response_code(400);
-    echo json_encode(['ok' => false, 'error' => 'รหัสรอบฉายไม่ถูกต้อง'], JSON_UNESCAPED_UNICODE);
+    echo json_encode(['ok' => false, 'error' => t('seats.not_found')], JSON_UNESCAPED_UNICODE);
     exit;
 }
 
@@ -17,7 +17,7 @@ try {
     $map = SeatService::getSeatMap($showtimeId);
     if ($map === null) {
         http_response_code(404);
-        echo json_encode(['ok' => false, 'error' => 'ไม่พบรอบฉายที่ต้องการ'], JSON_UNESCAPED_UNICODE);
+        echo json_encode(['ok' => false, 'error' => t('seats.not_found')], JSON_UNESCAPED_UNICODE);
         exit;
     }
 
@@ -33,5 +33,5 @@ try {
     ], JSON_UNESCAPED_UNICODE);
 } catch (Throwable $e) {
     http_response_code(500);
-    echo json_encode(['ok' => false, 'error' => 'ไม่สามารถโหลดข้อมูลที่นั่งได้'], JSON_UNESCAPED_UNICODE);
+    echo json_encode(['ok' => false, 'error' => t('seats.refresh_error')], JSON_UNESCAPED_UNICODE);
 }

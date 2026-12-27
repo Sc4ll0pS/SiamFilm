@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 /**
- * Core booking, 5-minute seat hold, simulated payment, and ticket lookup logic.
- * Enforces BR-01, BR-02, BR-03, BR-04, BR-05, FR-05..FR-09.
+ * Core booking, 5-minute seat hold, checkout no-refund agreement,
+ * simulated payment, and ticket lookup logic.
  */
 class BookingService
 {
@@ -14,14 +14,12 @@ class BookingService
 
     /**
      * Create a pending booking and hold 1-6 seats for 5 minutes inside a transaction.
-     * Prices are calculated strictly on the server from DB values (BR-03).
      *
      * @param array<int, mixed> $rawSeatIds
      * @return array{ok: bool, http_code: int, booking_id?: int, error?: string}
      */
     public static function createBooking(int $userId, int $showtimeId, array $rawSeatIds): array
     {
-        // Validate and deduplicate seat IDs (FR-05 / AC-06)
         $seatIds = [];
         foreach ($rawSeatIds as $raw) {
             if (is_numeric($raw) && (int) $raw > 0) {
@@ -31,22 +29,14 @@ class BookingService
         $seatIds = array_values($seatIds);
 
         if (count($seatIds) < self::MIN_SEATS || count($seatIds) > self::MAX_SEATS) {
-            return [
-                'ok'        => false,
-                'http_code' => 400,
-                'error'     => 'กรุณาเลือกที่นั่งตั้งแต่ 1 ถึง 6 ที่นั่งต่อการจอง',
-            ];
+            return ['ok' => false, 'http_code' => 400, 'error' => t('book.err_count')];
         }
 
         $pdo = Database::getConnection();
-
-        // Step 1: Release expired pending bookings before holding new seats (BR-02)
         SeatService::releaseExpiredBookings($pdo);
 
-        // Step 2: Transaction to validate showtime, seats, calculate total, and insert
         $pdo->beginTransaction();
         try {
-            // Step 3: Check showtime exists and has not started (BR-05)
             $stStmt = $pdo->prepare(
                 'SELECT id, hall_id, price_standard, price_vip, (starts_at <= NOW()) AS is_started
                  FROM showtimes
@@ -58,23 +48,14 @@ class BookingService
 
             if (!$showtime) {
                 $pdo->rollBack();
-                return [
-                    'ok'        => false,
-                    'http_code' => 404,
-                    'error'     => 'ไม่พบรอบฉายที่เลือก',
-                ];
+                return ['ok' => false, 'http_code' => 404, 'error' => t('book.err_not_found')];
             }
 
             if ((bool) $showtime['is_started']) {
                 $pdo->rollBack();
-                return [
-                    'ok'        => false,
-                    'http_code' => 400,
-                    'error'     => 'รอบฉายนี้เริ่มฉายแล้ว ไม่สามารถจองได้',
-                ];
+                return ['ok' => false, 'http_code' => 400, 'error' => t('book.err_started')];
             }
 
-            // Step 3b: Verify all selected seats belong to this showtime's hall (BR-04)
             $placeholders = implode(',', array_fill(0, count($seatIds), '?'));
             $seatStmt = $pdo->prepare(
                 "SELECT id, seat_type
@@ -86,14 +67,9 @@ class BookingService
 
             if (count($seats) !== count($seatIds)) {
                 $pdo->rollBack();
-                return [
-                    'ok'        => false,
-                    'http_code' => 400,
-                    'error'     => 'ที่นั่งที่เลือกไม่ถูกต้องหรือไม่ได้อยู่ในโรงภาพยนตร์ของรอบฉายนี้',
-                ];
+                return ['ok' => false, 'http_code' => 400, 'error' => t('book.err_hall_mismatch')];
             }
 
-            // Step 4: Calculate prices strictly on the server (BR-03)
             $priceStandard = (float) $showtime['price_standard'];
             $priceVip = (float) $showtime['price_vip'];
             $seatPriceList = [];
@@ -115,7 +91,6 @@ class BookingService
             $insertBooking->execute([$userId, $showtimeId, $total]);
             $bookingId = (int) $pdo->lastInsertId();
 
-            // Step 5: Insert booking_seats one by one (UNIQUE KEY uniq_seat prevents double booking - BR-01)
             $insertSeat = $pdo->prepare(
                 'INSERT INTO booking_seats (booking_id, showtime_id, seat_id, price)
                  VALUES (?, ?, ?, ?)'
@@ -126,24 +101,15 @@ class BookingService
 
             $pdo->commit();
 
-            return [
-                'ok'         => true,
-                'http_code'  => 201,
-                'booking_id' => $bookingId,
-            ];
+            return ['ok' => true, 'http_code' => 201, 'booking_id' => $bookingId];
         } catch (PDOException $e) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
             }
 
-            // SQLSTATE 23000 / MySQL 1062 = Duplicate entry on uniq_seat (AC-07)
             $driverCode = (int) ($e->errorInfo[1] ?? 0);
             if ($e->getCode() === '23000' || $driverCode === 1062) {
-                return [
-                    'ok'        => false,
-                    'http_code' => 409,
-                    'error'     => 'ที่นั่งไม่ว่าง มีผู้จองที่นั่งบางรายการไปแล้ว กรุณาเลือกที่นั่งใหม่',
-                ];
+                return ['ok' => false, 'http_code' => 409, 'error' => t('book.err_unavailable')];
             }
 
             throw $e;
@@ -167,7 +133,7 @@ class BookingService
 
         $stmt = $pdo->prepare(
             'SELECT b.id, b.user_id, b.showtime_id, b.status, b.total,
-                    b.expires_at, b.paid_at, b.ticket_code, b.used_at, b.created_at,
+                    b.expires_at, b.checkout_agreed_at, b.paid_at, b.ticket_code, b.used_at, b.created_at,
                     GREATEST(0, TIMESTAMPDIFF(SECOND, NOW(), b.expires_at)) AS remaining_seconds,
                     s.starts_at, s.ends_at,
                     m.title AS movie_title, m.duration_min, m.poster_url,
@@ -213,18 +179,15 @@ class BookingService
     }
 
     /**
-     * Process simulated payment (Demo): outcome = 'success' or 'fail' (FR-07 / AC-09..AC-11).
+     * Validate and record checkout agreement before payment (FR-14 / AC-22).
+     * Does NOT extend the 5-minute hold timer.
      *
-     * @return array{ok: bool, http_code: int, ticket_code?: string, retryable?: bool, error?: string}
+     * @return array{ok: bool, http_code: int, error?: string}
      */
-    public static function processSimulatedPayment(int $bookingId, int $userId, string $outcome): array
+    public static function confirmCheckoutAgreement(int $bookingId, int $userId, bool $agreed): array
     {
-        if (!in_array($outcome, ['success', 'fail'], true)) {
-            return [
-                'ok'        => false,
-                'http_code' => 400,
-                'error'     => 'คำสั่งชำระเงินจำลองไม่ถูกต้อง',
-            ];
+        if (!$agreed) {
+            return ['ok' => false, 'http_code' => 400, 'error' => t('checkout.err_required')];
         }
 
         $pdo = Database::getConnection();
@@ -242,25 +205,83 @@ class BookingService
 
             if (!$booking) {
                 $pdo->rollBack();
-                return ['ok' => false, 'http_code' => 404, 'error' => 'ไม่พบรายการจอง'];
+                return ['ok' => false, 'http_code' => 404, 'error' => t('payment.err_not_found')];
             }
 
             if ((int) $booking['user_id'] !== $userId) {
                 $pdo->rollBack();
-                return ['ok' => false, 'http_code' => 403, 'error' => 'คุณไม่มีสิทธิ์ทำรายการนี้'];
+                return ['ok' => false, 'http_code' => 403, 'error' => t('payment.err_forbidden')];
             }
 
-            // AC-11: Already paid -> reject
             if ($booking['status'] === 'paid') {
                 $pdo->rollBack();
-                return [
-                    'ok'        => false,
-                    'http_code' => 409,
-                    'error'     => 'รายการจองนี้ชำระเงินเรียบร้อยแล้ว ไม่สามารถชำระซ้ำได้',
-                ];
+                return ['ok' => false, 'http_code' => 409, 'error' => t('payment.err_already_paid')];
             }
 
-            // AC-11: Already expired or past expires_at -> mark expired, release seats, reject
+            if ($booking['status'] === 'expired' || (bool) $booking['is_expired']) {
+                if ($booking['status'] === 'pending') {
+                    $pdo->prepare('DELETE FROM booking_seats WHERE booking_id = ?')->execute([$bookingId]);
+                    $pdo->prepare("UPDATE bookings SET status = 'expired' WHERE id = ?")->execute([$bookingId]);
+                    $pdo->commit();
+                } else {
+                    $pdo->rollBack();
+                }
+                return ['ok' => false, 'http_code' => 409, 'error' => t('checkout.err_expired')];
+            }
+
+            $upd = $pdo->prepare('UPDATE bookings SET checkout_agreed_at = NOW() WHERE id = ? AND status = \'pending\'');
+            $upd->execute([$bookingId]);
+            $pdo->commit();
+
+            return ['ok' => true, 'http_code' => 200];
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * Process simulated payment (Demo): outcome = 'success' or 'fail'.
+     * Requires checkout_agreed_at IS NOT NULL (FR-14).
+     *
+     * @return array{ok: bool, http_code: int, ticket_code?: string, retryable?: bool, error?: string}
+     */
+    public static function processSimulatedPayment(int $bookingId, int $userId, string $outcome): array
+    {
+        if (!in_array($outcome, ['success', 'fail'], true)) {
+            return ['ok' => false, 'http_code' => 400, 'error' => t('payment.err_invalid')];
+        }
+
+        $pdo = Database::getConnection();
+        $pdo->beginTransaction();
+
+        try {
+            $stmt = $pdo->prepare(
+                'SELECT id, user_id, status, checkout_agreed_at, (expires_at <= NOW()) AS is_expired
+                 FROM bookings
+                 WHERE id = ?
+                 FOR UPDATE'
+            );
+            $stmt->execute([$bookingId]);
+            $booking = $stmt->fetch();
+
+            if (!$booking) {
+                $pdo->rollBack();
+                return ['ok' => false, 'http_code' => 404, 'error' => t('payment.err_not_found')];
+            }
+
+            if ((int) $booking['user_id'] !== $userId) {
+                $pdo->rollBack();
+                return ['ok' => false, 'http_code' => 403, 'error' => t('payment.err_forbidden')];
+            }
+
+            if ($booking['status'] === 'paid') {
+                $pdo->rollBack();
+                return ['ok' => false, 'http_code' => 409, 'error' => t('payment.err_already_paid')];
+            }
+
             if ($booking['status'] === 'expired' || (bool) $booking['is_expired']) {
                 if ($booking['status'] === 'pending') {
                     $pdo->prepare('DELETE FROM booking_seats WHERE booking_id = ?')->execute([$bookingId]);
@@ -270,25 +291,24 @@ class BookingService
                     $pdo->rollBack();
                 }
 
-                return [
-                    'ok'        => false,
-                    'http_code' => 409,
-                    'error'     => 'รายการจองนี้หมดเวลาแล้ว ที่นั่งถูกปล่อยกลับคืน กรุณาเลือกที่นั่งใหม่',
-                ];
+                return ['ok' => false, 'http_code' => 409, 'error' => t('payment.err_expired')];
             }
 
-            // AC-10: Simulated failure keeps status = 'pending' so user can retry
+            if ($booking['checkout_agreed_at'] === null) {
+                $pdo->rollBack();
+                return ['ok' => false, 'http_code' => 400, 'error' => t('payment.err_need_agree')];
+            }
+
             if ($outcome === 'fail') {
                 $pdo->commit();
                 return [
                     'ok'        => false,
                     'http_code' => 200,
                     'retryable' => true,
-                    'error'     => 'จำลองการชำระเงินไม่สำเร็จ รายการจองยังอยู่ในสถานะรอชำระ คุณสามารถลองชำระใหม่ได้ก่อนหมดเวลา',
+                    'error'     => t('payment.err_sim_fail'),
                 ];
             }
 
-            // AC-09 & AC-13: Simulated success -> mark paid + generate unique 32-char ticket_code
             $ticketCode = strtoupper(bin2hex(random_bytes(16)));
             $update = $pdo->prepare(
                 "UPDATE bookings
@@ -298,11 +318,7 @@ class BookingService
             $update->execute([$ticketCode, $bookingId]);
             $pdo->commit();
 
-            return [
-                'ok'          => true,
-                'http_code'   => 200,
-                'ticket_code' => $ticketCode,
-            ];
+            return ['ok' => true, 'http_code' => 200, 'ticket_code' => $ticketCode];
         } catch (Throwable $e) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
@@ -322,8 +338,8 @@ class BookingService
         SeatService::releaseExpiredBookings($pdo);
 
         $stmt = $pdo->prepare(
-            "SELECT b.id, b.showtime_id, b.status, b.total, b.expires_at, b.paid_at,
-                    b.ticket_code, b.used_at, b.created_at,
+            "SELECT b.id, b.showtime_id, b.status, b.total, b.expires_at, b.checkout_agreed_at,
+                    b.paid_at, b.ticket_code, b.used_at, b.created_at,
                     s.starts_at, s.ends_at,
                     m.title AS movie_title,
                     h.name AS hall_name,

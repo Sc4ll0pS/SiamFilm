@@ -10,7 +10,7 @@ Auth::requireRole(['staff', 'admin'], true);
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
-    echo json_encode(['ok' => false, 'error' => 'Method Not Allowed'], JSON_UNESCAPED_UNICODE);
+    echo json_encode(['ok' => false, 'error' => t('error.method_not_allowed')], JSON_UNESCAPED_UNICODE);
     exit;
 }
 
@@ -32,6 +32,6 @@ try {
     echo json_encode([
         'ok'      => false,
         'state'   => 'error',
-        'message' => 'เกิดข้อผิดพลาดในการตรวจตั๋ว',
+        'message' => t('scan.err_network'),
     ], JSON_UNESCAPED_UNICODE);
 }
