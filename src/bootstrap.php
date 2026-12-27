@@ -15,6 +15,8 @@ require_once __DIR__ . '/Auth.php';
 require_once __DIR__ . '/MovieRepository.php';
 require_once __DIR__ . '/SeatService.php';
 require_once __DIR__ . '/BookingService.php';
+require_once __DIR__ . '/AdminService.php';
+require_once __DIR__ . '/TicketScannerService.php';
 
 // Start session with safe cookie defaults
 if (session_status() === PHP_SESSION_NONE) {
