@@ -268,3 +268,15 @@ body {
     gap: 0.35rem;
   }
 }
+
+/* Payment Timer & E-Ticket */
+.sf-timer-box {
+  background-color: var(--sf-surface-2);
+  border: 1px solid var(--sf-border);
+  border-radius: 12px;
+  min-width: 150px;
+}
+
+.sf-ticket-card {
+  border-color: rgba(229, 169, 60, 0.4);
+}
