@@ -47,7 +47,7 @@ require __DIR__ . '/../views/header.php';
               <?= e($b['hall_name']) ?> &middot;
               <?= e(format_thai_date($b['starts_at'])) ?> <?= e(format_time($b['starts_at'])) ?> <?= e(t('common.time_unit')) ?>
               <?php if (!empty($b['seat_labels'])): ?>
-                &middot; <strong class="text-dark"><?= e($b['seat_labels']) ?></strong>
+                &middot; <strong class="text-body"><?= e($b['seat_labels']) ?></strong>
               <?php endif; ?>
             </div>
           </div>

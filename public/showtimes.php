@@ -68,8 +68,8 @@ require __DIR__ . '/../views/header.php';
                     <span class="small text-secondary"><?= e($st['hall_name']) ?></span>
                   </div>
                   <div class="small text-secondary mb-3 d-flex gap-3">
-                    <span><?= e(t('common.standard')) ?> <strong class="text-dark">฿<?= number_format((float) $st['price_standard'], 0) ?></strong></span>
-                    <span><?= e(t('common.vip')) ?> <strong class="text-dark">฿<?= number_format((float) $st['price_vip'], 0) ?></strong></span>
+                    <span><?= e(t('common.standard')) ?> <strong class="text-body">฿<?= number_format((float) $st['price_standard'], 0) ?></strong></span>
+                    <span><?= e(t('common.vip')) ?> <strong class="text-body">฿<?= number_format((float) $st['price_vip'], 0) ?></strong></span>
                   </div>
                 </div>
                 <a

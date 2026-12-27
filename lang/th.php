@@ -16,6 +16,7 @@ return [
     'nav.register'      => 'สมัครสมาชิก',
     'nav.logout'        => 'ออกจากระบบ',
     'nav.toggle'        => 'สลับเมนู',
+    'nav.theme_toggle'  => 'สลับโหมดมืด/สว่าง',
 
     // Common
     'common.back_home'  => 'กลับหน้าแรก',

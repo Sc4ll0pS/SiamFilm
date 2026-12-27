@@ -445,6 +445,130 @@ body {
   }
 }
 
+/* Theme Toggle Button (beside language switch) */
+.sf-theme-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--sf-radius-pill);
+  border: 1px solid var(--sf-border);
+  background: rgba(0, 0, 0, 0.05);
+  color: var(--sf-ink);
+  cursor: pointer;
+  transition: background-color 0.18s ease, transform 0.18s var(--sf-ease);
+}
+
+.sf-theme-btn:hover {
+  background: rgba(0, 0, 0, 0.09);
+}
+
+.sf-theme-btn:active {
+  transform: scale(0.92);
+}
+
+.sf-theme-btn .sf-icon-sun {
+  display: none;
+}
+
+.sf-theme-btn .sf-icon-moon {
+  display: block;
+}
+
+/* Dark Mode Palette (Apple-inspired minimal dark) */
+[data-bs-theme="dark"] {
+  --sf-bg: #0d0d0f;
+  --sf-surface: #1c1c1e;
+  --sf-surface-subtle: #141416;
+  --sf-ink: #f5f5f7;
+  --sf-muted: #a1a1a6;
+  --sf-border: rgba(255, 255, 255, 0.1);
+  --sf-border-strong: rgba(255, 255, 255, 0.2);
+  --sf-accent: #2997ff;
+  --sf-accent-hover: #4aa8ff;
+  --sf-accent-soft: rgba(41, 151, 255, 0.16);
+  --sf-shadow-sm: 0 2px 12px rgba(0, 0, 0, 0.35);
+  --sf-shadow-md: 0 12px 32px rgba(0, 0, 0, 0.55);
+}
+
+[data-bs-theme="dark"] .sf-navbar {
+  background-color: rgba(28, 28, 30, 0.82);
+}
+
+[data-bs-theme="dark"] .sf-lang-switch {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+[data-bs-theme="dark"] .sf-lang-switch a.active {
+  background-color: #2c2c2e;
+  color: #f5f5f7;
+}
+
+[data-bs-theme="dark"] .sf-theme-btn {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+[data-bs-theme="dark"] .sf-theme-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+[data-bs-theme="dark"] .sf-theme-btn .sf-icon-sun {
+  display: block;
+}
+
+[data-bs-theme="dark"] .sf-theme-btn .sf-icon-moon {
+  display: none;
+}
+
+[data-bs-theme="dark"] .btn-sf-secondary:hover {
+  background-color: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.32);
+}
+
+[data-bs-theme="dark"] .sf-poster-wrap {
+  background-color: #2c2c2e;
+}
+
+[data-bs-theme="dark"] .sf-seat-standard {
+  background-color: #2c2c2e;
+  border-color: #48484a;
+  color: #f5f5f7;
+}
+
+[data-bs-theme="dark"] .sf-seat-vip {
+  background-color: rgba(41, 151, 255, 0.14);
+  border-color: rgba(41, 151, 255, 0.55);
+  color: #64b5ff;
+}
+
+[data-bs-theme="dark"] .sf-seat-held {
+  background-color: #232325;
+  border-color: #48484a;
+  color: #636366;
+}
+
+[data-bs-theme="dark"] .sf-seat-sold {
+  background-color: #18181a;
+  border-color: #2c2c2e;
+  color: #48484a;
+}
+
+/* Smooth no-refresh transition active only during toggle */
+html.sf-theme-transition,
+html.sf-theme-transition body,
+html.sf-theme-transition .sf-navbar,
+html.sf-theme-transition .sf-surface,
+html.sf-theme-transition .sf-surface-subtle,
+html.sf-theme-transition .sf-footer,
+html.sf-theme-transition .sf-seat,
+html.sf-theme-transition .sf-showtime-pill,
+html.sf-theme-transition .form-control,
+html.sf-theme-transition .form-select,
+html.sf-theme-transition .btn {
+  transition: background-color 0.28s ease, color 0.28s ease, border-color 0.28s ease, box-shadow 0.28s ease !important;
+}
+
 /* Respect prefers-reduced-motion */
 @media (prefers-reduced-motion: reduce) {
   *,

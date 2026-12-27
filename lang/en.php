@@ -16,6 +16,7 @@ return [
     'nav.register'      => 'Register',
     'nav.logout'        => 'Sign out',
     'nav.toggle'        => 'Toggle navigation',
+    'nav.theme_toggle'  => 'Toggle light/dark mode',
 
     // Common
     'common.back_home'  => 'Back to Home',
