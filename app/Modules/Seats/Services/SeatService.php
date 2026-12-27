@@ -24,10 +24,18 @@ final class SeatService
     }
 
     /**
-     * Release expired pending bookings and free their seats inside a transaction (BR-02).
+     * Release expired pending bookings (and any orphaned seat rows of already-expired bookings)
+     * in bounded, deterministically ordered batches using a single cutoff timestamp (BR-02).
+     * Performs no write transaction when there is nothing to clean up.
      */
-    public function releaseExpiredBookings(): void
+    public function releaseExpiredBookings(int $batchLimit = 200): void
     {
+        $cutoff = $this->bookings->currentTimestamp();
+        $candidateIds = $this->bookings->findExpiredCandidateIds($cutoff, $batchLimit);
+        if ($candidateIds === []) {
+            return;
+        }
+
         $startedTx = false;
         if (!$this->pdo->inTransaction()) {
             $this->pdo->beginTransaction();
@@ -35,8 +43,7 @@ final class SeatService
         }
 
         try {
-            $this->bookings->deleteExpiredPendingSeats();
-            $this->bookings->markExpiredPendingBookings();
+            $this->bookings->releaseExpiredBookingsByIds($candidateIds, $cutoff);
             if ($startedTx) {
                 $this->pdo->commit();
             }
@@ -49,14 +56,12 @@ final class SeatService
     }
 
     /**
-     * Build the seat map grouped by row after releasing expired holds.
+     * Build the seat map grouped by row (read-only; expiration is evaluated via booking status + expires_at).
      *
      * @return array{showtime: array<string, mixed>, rows: array<string, array<int, array<string, mixed>>>}|null
      */
     public function getSeatMap(int $showtimeId): ?array
     {
-        $this->releaseExpiredBookings();
-
         $showtime = $this->showtimes->findWithDetails($showtimeId);
         if ($showtime === null) {
             return null;
