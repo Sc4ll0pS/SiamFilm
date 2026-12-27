@@ -13,6 +13,11 @@
 
   if (!scrollBox || !acceptCheckbox || !submitBtn || !scrolledInput) return;
 
+  // Ensure modal sits directly under <body> so it is always above Bootstrap's backdrop
+  if (modalEl && modalEl.parentNode !== document.body) {
+    document.body.appendChild(modalEl);
+  }
+
   let hasScrolledToEnd = false;
 
   function unlockAcceptance() {

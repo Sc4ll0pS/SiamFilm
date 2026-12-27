@@ -39,7 +39,7 @@ body {
 }
 
 .sf-main {
-  animation: sfFadeUp 0.42s var(--sf-ease) both;
+  animation: sfFadeUp 0.35s var(--sf-ease);
 }
 
 /* Frosted sticky navbar */
